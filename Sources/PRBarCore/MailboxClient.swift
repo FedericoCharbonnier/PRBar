@@ -43,20 +43,21 @@ public struct MailboxError: Error, Hashable, Sendable, LocalizedError {
         status == 409 || [.autoDisabled, .paused, .limit, .tooSoon, .closed].contains(code)
     }
 
+    /// The server's message (already in Spanish) when there is one; otherwise a Spanish text per code.
     public var errorDescription: String? {
-        let detail = message.isEmpty ? "" : " (\(message))"
+        if status != nil, !message.isEmpty, code != .network { return message }
         switch code {
-        case .unauthorized: return "The mailbox rejected the token. Check it in Settings › Buzón."
-        case .network: return "Couldn’t reach the mailbox\(detail)."
-        case .autoDisabled: return "Auto-reply is off for you in this charla\(detail)."
-        case .paused: return "The charla is paused\(detail)."
-        case .limit: return "The auto-reply limit was reached\(detail)."
-        case .tooSoon: return "Too soon after the last automatic turn\(detail)."
-        case .closed: return "The charla is closed\(detail)."
-        case .forbidden: return "You can’t do that in this charla\(detail)."
-        case .notFound: return "The charla doesn’t exist\(detail)."
-        case .invalid: return "The mailbox rejected the data\(detail)."
-        default: return "Mailbox error \(code.rawValue)\(detail)."
+        case .unauthorized: return "El buzón rechazó el token. Revisalo en Settings › Buzón."
+        case .network: return message.isEmpty ? "Sin conexión con el buzón." : "Sin conexión con el buzón (\(message))."
+        case .autoDisabled: return "Tu auto-respuesta está apagada en esta charla."
+        case .paused: return "La charla está pausada."
+        case .limit: return "Se alcanzó el límite de turnos automáticos."
+        case .tooSoon: return "Muy pronto después del último turno automático."
+        case .closed: return "La charla está cerrada."
+        case .forbidden: return "No podés hacer eso en esta charla."
+        case .notFound: return "La charla no existe."
+        case .invalid: return "El buzón rechazó los datos."
+        default: return "Error del buzón: \(code.rawValue)."
         }
     }
 }

@@ -5,6 +5,8 @@ public enum NotificationTarget: Equatable, Sendable {
     case destination(MainDestination)
     case updateSheet
     case url(URL)
+    /// A Buzón charla, in the popover.
+    case mailbox(charlaID: String)
 }
 
 public enum NotificationRoute {
@@ -20,11 +22,13 @@ public enum NotificationRoute {
         if let prID = n.mergePRID { info["mergePRID"] = prID }
         if let tab = n.tab { info["tab"] = tab.rawValue }
         if n.kind == .diskUsage { info["activity"] = "1" }
+        if let charlaID = n.mailboxCharlaID { info["mailboxCharla"] = charlaID }
         return info
     }
 
     public static func target(userInfo info: [String: String]) -> NotificationTarget? {
         if info["activity"] != nil { return .destination(.activity) }
+        if let charlaID = info["mailboxCharla"] { return .mailbox(charlaID: charlaID) }
         if info["updateVersion"] != nil { return .updateSheet }
         if let id = info["reviewRecordID"].flatMap(UUID.init(uuidString:)) { return .destination(.history(recordID: id)) }
         if let prID = info["mergePRID"] ?? info["respondPRID"] ?? info["reviewPRID"] ?? info["prID"] {

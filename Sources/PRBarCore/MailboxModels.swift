@@ -61,13 +61,13 @@ public enum MailboxPauseReason: Hashable, Codable, Sendable {
         }
     }
 
-    /// For the UI: "Paused: <text>".
+    /// For the UI (the Buzón speaks Spanish, like the mockup): "Pausada: <text>".
     public var text: String {
         switch self {
-        case .objection: "objection"
-        case .closeProposed: "close proposed"
-        case .unsure: "a Claude isn’t sure"
-        case .limit: "limit reached"
+        case .objection: "objeción"
+        case .closeProposed: "propuesta de cierre"
+        case .unsure: "un Claude no está seguro"
+        case .limit: "límite alcanzado"
         case .other(let value): value
         }
     }

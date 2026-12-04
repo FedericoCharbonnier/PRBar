@@ -23,6 +23,8 @@ public enum RemotePushPlanner {
         switch notification.kind {
         case .updateAvailable, .diskUsage:
             return "prbar://activity"
+        case .mailbox:
+            return "prbar://home"
         default:
             break
         }
@@ -32,7 +34,7 @@ public enum RemotePushPlanner {
         case .myPRFeedback: "respond"
         case .readyToMerge: "merge"
         case .reviewFinished: notification.respondPRID != nil ? "respond" : "review"
-        case .myPRApprovedOrCIFailed, .updateAvailable, .diskUsage: nil
+        case .myPRApprovedOrCIFailed, .updateAvailable, .diskUsage, .mailbox: nil
         }
         return "prbar://pr/\(path)" + (screen.map { "?screen=\($0)" } ?? "")
     }

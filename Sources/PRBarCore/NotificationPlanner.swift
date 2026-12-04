@@ -8,6 +8,8 @@ public enum NotificationKind: String, Codable, Sendable, CaseIterable {
     case readyToMerge
     /// PRBar pasó el umbral de disco (spec I). Solo depende del interruptor general.
     case diskUsage
+    /// A Buzón charla needs me (paused, or my turn with my auto off). Only the general switch.
+    case mailbox
 }
 
 public struct PlannedNotification: Equatable, Sendable {
@@ -32,11 +34,13 @@ public struct PlannedNotification: Equatable, Sendable {
     public let identifier: String
     /// La pestaña del PR que abre el clic (spec M.4); nil en las que no son de un PR.
     public let tab: PRTab?
+    /// The Buzón charla: the click opens it in the popover.
+    public let mailboxCharlaID: String?
 
     public init(
         kind: NotificationKind, title: String, body: String, url: URL?, reviewPRID: String? = nil,
         reviewRecordID: UUID? = nil, respondPRID: String? = nil, prID: String? = nil, event: String? = nil,
-        updateVersion: String? = nil, mergePRID: String? = nil, tab: PRTab? = nil
+        updateVersion: String? = nil, mergePRID: String? = nil, tab: PRTab? = nil, mailboxCharlaID: String? = nil
     ) {
         self.kind = kind
         self.title = title
@@ -49,6 +53,7 @@ public struct PlannedNotification: Equatable, Sendable {
         self.updateVersion = updateVersion
         self.mergePRID = mergePRID
         self.tab = tab
+        self.mailboxCharlaID = mailboxCharlaID
         identifier = [kind.rawValue, event, self.prID ?? "group"].compactMap { $0 }.joined(separator: ":")
     }
 
@@ -68,6 +73,7 @@ extension NotificationSettings {
         case .updateAvailable: return true
         case .readyToMerge: return readyToMerge
         case .diskUsage: return true
+        case .mailbox: return true
         }
     }
 }
@@ -164,6 +170,7 @@ public enum NotificationPlanner {
         case .updateAvailable: "PRBar Update Available"
         case .readyToMerge: "Ready to Merge"
         case .diskUsage: "PRBar Is Using a Lot of Disk"
+        case .mailbox: "Buzón"
         }
     }
 
@@ -177,6 +184,7 @@ public enum NotificationPlanner {
         case .updateAvailable: "\(count) PRBar updates available"
         case .readyToMerge: "\(count) of your PRs are ready to merge"
         case .diskUsage: "PRBar disk usage"
+        case .mailbox: "\(count) charlas te esperan"
         }
     }
 

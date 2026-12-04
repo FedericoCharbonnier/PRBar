@@ -271,8 +271,8 @@ public enum MailboxResponderError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidDraft(let reason): "Claude’s answer couldn’t be used (\(reason))."
-        case .missingContextFolder(let path): "The context folder \(path) doesn’t exist."
+        case .invalidDraft(let reason): "La respuesta de Claude no se pudo usar (\(reason))."
+        case .missingContextFolder(let path): "La carpeta de contexto \(path) no existe."
         }
     }
 }
