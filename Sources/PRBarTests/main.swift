@@ -183,6 +183,7 @@ let allTests: [TestCase] = []
     + MailboxClientTests.cases
     + MailboxResponderTests.cases
     + MailboxStoreTests.cases
+    + MailboxPresentationTests.cases
 
 let filter = CommandLine.arguments.dropFirst().first
 let selected = allTests.filter { test in
