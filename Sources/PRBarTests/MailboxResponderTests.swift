@@ -123,6 +123,19 @@ enum MailboxResponderTests {
             try expectEqual(api.posted.count, 1)
             try expectEqual(runner.calls.count, 1)
         },
+        TestCase("mailbox responder: too_soon devuelve el turno ya generado para volver a publicarlo") {
+            let dir = try temporaryDirectory()
+            let runner = FakeStreamingRunner { _, _, _ in ([resultLine(mailboxReplyOutput)], ok("")) }
+            let api = FakeMailboxAPI()
+            api.postResult = .failure(MailboxError(code: .tooSoon, status: 409))
+            let error = try await expectThrows {
+                _ = try await responder(runner, dir: dir).respond(MailboxResponderRequest(detail: mailboxDetail(), me: "ale", mode: .auto), api: api)
+            }
+            let deferred = try expectSome(error as? MailboxPostDeferred)
+            try expectEqual(deferred.turno, api.posted[0].0)
+            try expectEqual(deferred.turno.auto, true)
+            try expectEqual(api.posted.count, 1)
+        },
         TestCase("mailbox responder: un message cuando se debe una respuesta no se publica") {
             let dir = try temporaryDirectory()
             let output: [String: Any] = ["kind": "message", "text": "Hola", "proposes_close": false, "unsure": false]

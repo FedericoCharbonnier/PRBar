@@ -28,6 +28,9 @@ public final class MailboxStore: ObservableObject {
     public static let networkErrorsBeforeBackoff = 3
     /// The scheduler key of "Armar propuesta" (Nueva charla); charla runs use the charla's id.
     public static let newCharlaKey = "new-charla"
+    /// A `too_soon` turn is posted again after this wait, at most `maxReposts` times (same turn, no new Claude run).
+    public static let tooSoonWait: TimeInterval = 30
+    public static let maxReposts = 2
     /// What an auto-reply that failed leaves on the charla (spec "Errores").
     public static let autoFailedText = "No pude responder, revisalo vos."
 
@@ -577,6 +580,8 @@ public final class MailboxStore: ObservableObject {
             drafts[charlaID] = draft
         case .success((_, .posted))?:
             Task { await reload(charlaID) }
+        case .failure(let deferred as MailboxPostDeferred)? where mode == .auto:
+            repost(deferred.turno, charlaID: charlaID, turnKey: autoAttempted[charlaID])
         case .failure(let error)?:
             if error is CancellationError { return }
             let message = redact(error.localizedDescription)
@@ -592,6 +597,49 @@ public final class MailboxStore: ObservableObject {
             }
         case nil:
             break
+        }
+    }
+
+    /// After a `too_soon`: waits and posts the same turn again, while the charla is still on the turn it answered,
+    /// still my turn with my auto on and not paused; otherwise the turn is dropped. Other 409s are never retried.
+    private func repost(_ turno: MailboxNewTurno, charlaID: String, turnKey: String?) {
+        let generation = self.generation
+        let sleep = self.sleep
+        runningKeys.insert(charlaID)
+        Task { [weak self] in
+            var lastError = MailboxError(code: .tooSoon, status: 409)
+            for _ in 0..<Self.maxReposts {
+                do { try await sleep(Self.tooSoonWait) } catch {
+                    self?.runningKeys.remove(charlaID)
+                    return
+                }
+                guard let self, generation == self.generation else { return }
+                await self.refresh()
+                guard generation == self.generation, let api = self.currentAPI(),
+                      let charla = self.charlas.first(where: { $0.id == charlaID }),
+                      charla.turnKey == turnKey, charla.wantsAutoReply else {
+                    self.runningKeys.remove(charlaID)
+                    AppLog.write("Buzón: dropped the automatic turn for \(charlaID): the charla changed while waiting")
+                    return
+                }
+                do {
+                    _ = try await api.postTurno(turno, charlaID: charlaID)
+                    self.runningKeys.remove(charlaID)
+                    self.runNotes[charlaID] = nil
+                    await self.reload(charlaID)
+                    return
+                } catch let error as MailboxError where error.code == .tooSoon {
+                    lastError = error
+                } catch {
+                    self.runningKeys.remove(charlaID)
+                    self.runNotes[charlaID] = "No se publicó: \(self.redact(error.localizedDescription))"
+                    self.handle(error, during: "repost")
+                    return
+                }
+            }
+            guard let self else { return }
+            self.runningKeys.remove(charlaID)
+            self.runNotes[charlaID] = "No se publicó: \(self.redact(lastError.localizedDescription))"
         }
     }
 

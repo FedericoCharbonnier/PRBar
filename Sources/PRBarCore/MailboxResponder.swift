@@ -263,6 +263,20 @@ public struct MailboxProposalRequest: Sendable {
     }
 }
 
+/// An automatic turn the server refused with `too_soon` (less than 30 s since the charla's last automatic turn): the
+/// already generated turn, to post again after the wait.
+public struct MailboxPostDeferred: Error, Hashable, Sendable, LocalizedError {
+    public let turno: MailboxNewTurno
+    public let error: MailboxError
+
+    public init(turno: MailboxNewTurno, error: MailboxError) {
+        self.turno = turno
+        self.error = error
+    }
+
+    public var errorDescription: String? { error.errorDescription }
+}
+
 public enum MailboxResponderError: Error, Equatable, LocalizedError {
     /// Claude's turn can't be posted as it is (after `ClaudeRunner`'s own retry). In auto mode nothing is posted.
     case invalidDraft(String)
@@ -336,11 +350,14 @@ public struct MailboxResponder: MailboxResponding {
         case .draft:
             return .draft(draft)
         case .auto:
+            let turno = draft.turno(auto: true)
             do {
-                return .posted(try await api.postTurno(draft.turno(auto: true), charlaID: request.detail.id))
+                return .posted(try await api.postTurno(turno, charlaID: request.detail.id))
             } catch let error as MailboxError {
-                // Never retried: the server enforces the limits and waits (spec "MailboxResponder").
+                // Never retried here: the server enforces the limits and waits (spec "MailboxResponder"). A `too_soon`
+                // hands the turn back so `MailboxStore` can post it again once the wait is over (no new Claude run).
                 claude.appendLog("--- the mailbox didn't take the automatic turn: \(error.code.rawValue) \(error.message) ---\n")
+                if error.code == .tooSoon { throw MailboxPostDeferred(turno: turno, error: error) }
                 throw error
             }
         }

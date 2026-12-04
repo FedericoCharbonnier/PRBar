@@ -206,7 +206,7 @@ enum MailboxStoreTests {
         TestCase("mailbox store: nunca dos corridas para la misma charla, ni dos automáticas para el mismo turno") { @MainActor in
             let h = try harness()
             h.responder.gated = true
-            h.responder.result = { _, _ in throw MailboxError(code: .tooSoon, status: 409) }
+            h.responder.result = { _, _ in throw MailboxError(code: .limit, status: 409) }
             h.api.details["a"] = mailboxDetail(id: "a")
             h.api.details["b"] = mailboxDetail(id: "b")
             h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true), summary("b", status: .yourTurn, auto: true)])
@@ -229,6 +229,60 @@ enum MailboxStoreTests {
             h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true, lastAt: "t9")])
             await h.store.refresh()
             try await mailboxWait({ h.responder.requests.count == 3 && h.store.runningKeys.isEmpty })
+        },
+        TestCase("mailbox store: too_soon vuelve a publicar el mismo turno tras la espera, sin otra corrida") { @MainActor in
+            let waits = Box<[TimeInterval]>([])
+            let h = try harness(sleep: { interval in
+                await MainActor.run { waits.value.append(interval) }
+                try await Task.sleep(nanoseconds: 1_000_000)
+            })
+            let turno = MailboxNewTurno.message("Ok", auto: true)
+            h.responder.result = { _, _ in throw MailboxPostDeferred(turno: turno, error: MailboxError(code: .tooSoon, status: 409)) }
+            h.api.details["a"] = mailboxDetail(id: "a")
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true, lastAuthor: "fede", lastAt: "t1")])
+            await h.store.refresh()
+            try await mailboxWait({ h.api.posted.count == 1 && h.store.runningKeys.isEmpty })
+            try expectEqual(h.api.posted[0].0, turno)
+            try expectEqual(h.api.posted[0].1, "a")
+            try expectEqual(h.responder.requests.count, 1)
+            try expectEqual(waits.value, [MailboxStore.tooSoonWait])
+            try expectEqual(h.store.runNotes["a"], nil)
+        },
+        TestCase("mailbox store: too_soon se descarta si llegó otro turno (o se pausó) mientras esperaba; a lo sumo 2 reintentos") { @MainActor in
+            let h = try harness(sleep: { _ in try await Task.sleep(nanoseconds: 1_000_000) })
+            let turno = MailboxNewTurno.message("Ok", auto: true)
+            let first = Box(true)
+            h.responder.result = { _, _ in
+                // The first run is refused; the run for the new turn posts on its own (not through the fake API).
+                if first.value { first.value = false; throw MailboxPostDeferred(turno: turno, error: MailboxError(code: .tooSoon, status: 409)) }
+                return .posted(MailboxPostedTurno(turnoID: 2))
+            }
+            h.api.details["a"] = mailboxDetail(id: "a")
+            h.api.listResults = [.success([summary("a", status: .yourTurn, auto: true, lastAt: "t1")])]
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true, lastAuthor: "sol", lastAt: "t2")])
+            await h.store.refresh()
+            try await mailboxWait({ h.responder.requests.count == 2 && h.store.runningKeys.isEmpty })
+            try expectEqual(h.api.posted.count, 0)
+
+            let p = try harness(sleep: { _ in try await Task.sleep(nanoseconds: 1_000_000) })
+            p.responder.result = { _, _ in throw MailboxPostDeferred(turno: turno, error: MailboxError(code: .tooSoon, status: 409)) }
+            p.api.details["a"] = mailboxDetail(id: "a")
+            p.api.listResults = [.success([summary("a", status: .yourTurn, auto: true, lastAt: "t1")])]
+            p.api.listFallback = .success([summary("a", status: .paused, auto: true, paused: .unsure, lastAt: "t1")])
+            await p.store.refresh()
+            try await mailboxWait({ p.responder.requests.count == 1 && p.store.runningKeys.isEmpty })
+            try await Task.sleep(nanoseconds: 20_000_000)
+            try expectEqual(p.api.posted.count, 0)
+
+            let r = try harness(sleep: { _ in try await Task.sleep(nanoseconds: 1_000_000) })
+            r.responder.result = { _, _ in throw MailboxPostDeferred(turno: turno, error: MailboxError(code: .tooSoon, status: 409)) }
+            r.api.postResult = .failure(MailboxError(code: .tooSoon, status: 409))
+            r.api.details["a"] = mailboxDetail(id: "a")
+            r.api.listFallback = .success([summary("a", status: .yourTurn, auto: true, lastAt: "t1")])
+            await r.store.refresh()
+            try await mailboxWait({ r.store.runNotes["a"] != nil && r.store.runningKeys.isEmpty })
+            try expectEqual(r.api.posted.count, MailboxStore.maxReposts)
+            try expectEqual(r.responder.requests.count, 1)
         },
         TestCase("mailbox store: auto que falla deja 'no pude responder' y no publica; sin claude no corre") { @MainActor in
             let h = try harness()
