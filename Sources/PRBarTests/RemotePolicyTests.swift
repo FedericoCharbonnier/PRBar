@@ -73,6 +73,11 @@ enum RemotePolicyTests {
                                         .remoteRevoke(device: "d", confirmed: true), .remoteSetKeepAwake(enabled: true),
                                         .remoteReset(confirmed: true), .remoteSetMailbox(enabled: false)]
             for command in remote { try expectEqual(RemotePolicy.decide(command), .denied) }
+            let mailbox: [AppCommand] = [.mailboxShow, .mailboxSetURL(url: "https://b.example.com"), .mailboxTokenSet(token: "t"),
+                                         .mailboxCheck, .mailboxClear(confirmed: true), .mailboxList(filter: nil),
+                                         .mailboxOpen(id: "c"), .mailboxAuto(id: "c", enabled: true, maxTurns: nil, pauses: nil),
+                                         .mailboxResume(id: "c"), .mailboxFolder(id: "c", path: "/tmp")]
+            for command in mailbox { try expectEqual(RemotePolicy.decide(command), .denied) }
             try expectEqual(RemotePolicy.decide(.remoteSetPresenceRequirement(device: "d", enabled: true)), .allowed)
             try expectEqual(RemotePolicy.decide(.remoteSetPresenceRequirement(device: "d", enabled: false)), .gated)
             try expect(RemotePolicy.gatedNames.contains(.remoteSetPresenceRequirement))

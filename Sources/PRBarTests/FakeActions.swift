@@ -36,6 +36,13 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
         if let networkDelay { try await Task.sleep(for: networkDelay) }
     }
 
+    /// What `mailboxShow`/`mailboxSetURL` and `mailboxList` return.
+    var mailboxInfo = MailboxInfo(serverURL: "https://buzon.example.com", hasToken: true, configured: true,
+                                  connection: .connected, user: "fede", waiting: 2, lastRefresh: t0)
+    var mailboxCharlas = FakeMailbox.charlas
+
+    func mailboxNetwork() async throws { try await network() }
+
     private let link = PRLink(pr: "acme/api#1", url: URL(string: "https://github.com/acme/api/pull/1")!)
 
     /// `CommandOrigin.current` de cada entrada de `calls` (el puente del iPhone lo pone alrededor del comando).
@@ -444,5 +451,57 @@ extension FakeActions: SessionActions {
         try record("sessionOpen \(pr) \(job?.rawValue ?? "-") \(run.map(String.init) ?? "-")")
         return ClaudeSessionInfo(number: 1, label: "Review · stage 1", kind: "review", machine: "this Mac", directory: "/wt/7",
                                  startedAt: t0, sessionID: "0d5b2f4e-8c1a-4e3b-9f6d-2a7c1b3e4f50", busy: false)
+    }
+}
+
+/// What the Buzón's fake returns (`prbar mailbox`).
+enum FakeMailbox {
+    static let charlas = [
+        CharlaInfo(id: "c-abc123", title: "Caché de sesiones", author: "fede", participants: ["fede", "ale"], others: ["ale"],
+                   status: "your_turn", chip: .reply, unread: true, waitingOnMe: true,
+                   lastTurn: CharlaTurnInfo(author: "ale", kind: "reply", auto: false, preview: "Ok con la TTL", createdAt: t0),
+                   updatedAt: t0),
+        CharlaInfo(id: "c-def456", title: "Migración de tokens", author: "ale", participants: ["ale", "fede", "mati"],
+                   others: ["ale", "mati"], status: "waiting", chip: .auto, myAuto: true, autoTurn: 2, autoMaxTurns: 10,
+                   running: true, updatedAt: t0),
+        CharlaInfo(id: "c-ghi789", title: "Nombres de ramas", author: "mati", participants: ["mati", "fede"], others: ["mati"],
+                   status: "paused", chip: .paused, pausedReason: "limit", waitingOnMe: true, updatedAt: t0),
+    ]
+}
+
+extension FakeActions: MailboxActions {
+    func mailboxShow() -> MailboxInfo { calls.append("mailboxShow"); return mailboxInfo }
+    func mailboxSetURL(url: String) throws -> MailboxInfo { try record("mailboxSetURL \(url)"); return mailboxInfo }
+    func mailboxTokenSet(token: String) async throws -> MailboxCheckInfo {
+        // Never the token itself in `calls`.
+        try record("mailboxTokenSet \(token.count)")
+        try await mailboxNetwork()
+        return MailboxCheckInfo(user: "fede", serverURL: "https://buzon.example.com")
+    }
+    func mailboxCheck() async throws -> MailboxCheckInfo {
+        try record("mailboxCheck")
+        return MailboxCheckInfo(user: "fede", serverURL: "https://buzon.example.com")
+    }
+    func mailboxClear() throws { try record("mailboxClear") }
+    func mailboxList(filter: MailboxListFilter?) async throws -> [CharlaInfo] {
+        try record("mailboxList \(filter?.rawValue ?? "-")")
+        return mailboxCharlas
+    }
+    func mailboxOpen(id: String) async throws -> MailboxOpenInfo {
+        try record("mailboxOpen \(id)")
+        return MailboxOpenInfo(charla: FakeMailbox.charlas[0], shown: popoverShown)
+    }
+    func mailboxAuto(id: String, enabled: Bool, maxTurns: Int?, pauses: [MailboxPauseName]?) async throws -> CharlaAutoInfo {
+        try record("mailboxAuto \(id) \(enabled) max=\(maxTurns.map(String.init) ?? "-") pauses=\(pauses.map { $0.map(\.rawValue).joined(separator: ",") } ?? "-")")
+        return CharlaAutoInfo(id: id, title: "Caché de sesiones", enabled: enabled, maxTurns: maxTurns ?? 10,
+                              pauses: pauses ?? MailboxPauseName.allCases, contextFolder: nil)
+    }
+    func mailboxResume(id: String) async throws -> CharlaInfo {
+        try record("mailboxResume \(id)")
+        return FakeMailbox.charlas[0]
+    }
+    func mailboxFolder(id: String, path: String?) async throws -> MailboxFolderInfo {
+        try record("mailboxFolder \(id) \(path ?? "-")")
+        return MailboxFolderInfo(id: id, contextFolder: path)
     }
 }

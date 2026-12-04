@@ -13,6 +13,7 @@ enum CLIParityTests {
         TestCase("paridad: los ejemplos de la tabla producen lo que dicen") {
             SlackTokenInput.read = { _ in "xoxp-test" }
             EnrollTokenInput.read = { _ in "enroll-test" }
+            MailboxTokenInput.read = { _ in "buzon-test" }
             for spec in CLIRouter.commands {
                 try expect(!spec.samples.isEmpty, "\(spec.path) sin ejemplos")
                 var names: Set<AppCommand.Name> = []

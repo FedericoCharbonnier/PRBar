@@ -138,6 +138,16 @@ let dispatchSamples: [(command: AppCommand, call: String)] = [
     (.remoteReset(confirmed: true), "remoteReset"),
     (.remoteSetPresenceRequirement(device: "dev1", enabled: false), "remoteSetPresenceRequirement"),
     (.remoteSetMailbox(enabled: false), "remoteSetMailbox"),
+    (.mailboxShow, "mailboxShow"),
+    (.mailboxSetURL(url: "https://buzon.example.com"), "mailboxSetURL"),
+    (.mailboxTokenSet(token: "tok-1"), "mailboxTokenSet"),
+    (.mailboxCheck, "mailboxCheck"),
+    (.mailboxClear(confirmed: true), "mailboxClear"),
+    (.mailboxList(filter: .waiting), "mailboxList"),
+    (.mailboxOpen(id: "c-abc123"), "mailboxOpen"),
+    (.mailboxAuto(id: "c-abc123", enabled: true, maxTurns: 5, pauses: [.objection]), "mailboxAuto"),
+    (.mailboxResume(id: "c-abc123"), "mailboxResume"),
+    (.mailboxFolder(id: "c-abc123", path: "/tmp"), "mailboxFolder"),
 ]
 
 enum CommandDispatcherTests {
@@ -192,6 +202,10 @@ enum CommandDispatcherTests {
         try expectEqual((try value.decode() as RespondInfo).mode, .conflicts)
         _ = await run(.sessionOpen(pr: "api#7", job: .ciFix, run: 2), fake)
         try expectEqual(fake.calls.last, "sessionOpen api#7 ci-fix 2")
+        _ = await run(.mailboxAuto(id: "c-1", enabled: false, maxTurns: nil, pauses: []), fake)
+        try expectEqual(fake.calls.last, "mailboxAuto c-1 false max=- pauses=")
+        _ = await run(.mailboxFolder(id: "c-1", path: nil), fake)
+        try expectEqual(fake.calls.last, "mailboxFolder c-1 -")
     }
 
     /// Si la CLI se va (Ctrl-C) mientras se mergea, publica o habla con Slack, la llamada termina igual: cortarla a
@@ -204,6 +218,7 @@ enum CommandDispatcherTests {
             .slackSelfTest(confirmed: true),
             .slackTokenSet(token: "xoxp-1"),
             .remoteEnable(relay: "relay.example.com", enrollToken: "t0k3n"),
+            .mailboxTokenSet(token: "tok-1"),
         ]
         for command in commands {
             let fake = FakeActions()
@@ -229,6 +244,7 @@ enum CommandDispatcherTests {
             .slackSelfTest(confirmed: false),
             .remoteRevoke(device: "dev1", confirmed: false),
             .remoteReset(confirmed: false),
+            .mailboxClear(confirmed: false),
         ]
         for command in unconfirmed {
             let fake = FakeActions()

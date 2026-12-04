@@ -521,29 +521,31 @@ enum UIActionInventory {
         .init("Settings/RunOnSection.swift", "Button", "Add", 1, .cli(["runners add"])),
         .init("Settings/SlackTab.swift", "Component:SlackTemplateEditor", "-", 1, .cli(["slack template set", "slack template reset"])),
 
-        // El Buzón (spec PRBar Buzón): la CLI está fuera de alcance; sus acciones son solo de la UI por ahora.
+        // El Buzón (spec PRBar Buzón y spec buzon-cli): `prbar mailbox` configura y maneja mis ajustes por charla;
+        // escribir (borradores, turnos, charlas nuevas) se hace con Claude y el MCP del buzón.
         .init("Popover/PopoverView.swift", "Component:MailboxHeaderButton", "-", 1, .viewOnly("opens the Buzón’s list")),
         .init("Popover/PopoverView.swift", "Component:MailboxHost", "-", 1, .viewOnly(generic)),
         .init("Mailbox/MailboxNavigation.swift", "Component:CharlasListView", "-", 1, .viewOnly(generic)),
-        .init("Mailbox/MailboxNavigation.swift", "Button", "-", 1, .viewOnly("opens the Buzón’s list")),   // the header icon
+        .init("Mailbox/MailboxNavigation.swift", "Button", "-", 1, .cli(["mailbox list"])),   // the header icon
         .init("Mailbox/MailboxNavigation.swift", "IconButton", "chevron.left", 1, .viewOnly("goes back one screen")),
-        .init("Mailbox/MailboxNavigation.swift", "Button", "Elegir…", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/MailboxNavigation.swift", "Button", "Quitar", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/MailboxNavigation.swift", "OpenPanel", "-", 1, .viewOnly(mailboxNoCLI)),
+        // The context folder row (Auto-respuesta; in Nueva charla it's set once the charla exists).
+        .init("Mailbox/MailboxNavigation.swift", "Button", "Elegir…", 1, .cli(["mailbox folder"])),
+        .init("Mailbox/MailboxNavigation.swift", "Button", "Quitar", 1, .cli(["mailbox folder"])),   // --clear
+        .init("Mailbox/MailboxNavigation.swift", "OpenPanel", "-", 1, .cli(["mailbox folder"])),
         .init("Mailbox/MailboxNavigation.swift", "TextField", "-", 1, .viewOnly(generic)),   // MailboxTextEditor
         .init("Mailbox/CharlasListView.swift", "Component:MailboxScreenHeader", "Volver a los PRs", 1, .viewOnly("goes back one screen")),
         .init("Mailbox/CharlasListView.swift", "Button", "-", 2, .viewOnly("navigation")),   // Nueva charla, a row
-        .init("Mailbox/CharlasListView.swift", "Component:CharlaRow", "-", 1, .viewOnly("opens the charla")),
+        .init("Mailbox/CharlasListView.swift", "Component:CharlaRow", "-", 1, .cli(["mailbox open"])),
         .init("Mailbox/CharlasListView.swift", "Component:MessageView", "checkmark.seal", 1, .viewOnly("empty state, no action")),
-        .init("Mailbox/CharlasListView.swift", "Picker", "Filtro", 1, .viewOnly("filters the list")),
+        .init("Mailbox/CharlasListView.swift", "Picker", "Filtro", 1, .cli(["mailbox list"])),   // --waiting, --closed
         .init("Mailbox/CharlasListView.swift", "Button", "Abrir Settings", 1, .cli(["app settings"])),
-        .init("Mailbox/CharlasListView.swift", "IconButton", "arrow.clockwise", 1, .viewOnly(mailboxNoCLI)),
+        .init("Mailbox/CharlasListView.swift", "IconButton", "arrow.clockwise", 1, .cli(["mailbox list"])),   // queries first
         .init("Mailbox/CharlaView.swift", "Component:MailboxScreenHeader", "Volver a las charlas", 1, .viewOnly("goes back one screen")),
         .init("Mailbox/CharlaView.swift", "Button", "-", 1, .viewOnly("opens Auto-respuesta")),
         .init("Mailbox/CharlaView.swift", "Button", "Ver menos", 1, .viewOnly("expands the proposal")),
-        .init("Mailbox/CharlaView.swift", "Button", "Reintentar", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/CharlaView.swift", "Button", "Reanudar", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/CharlaView.swift", "Button", "Pausar", 1, .viewOnly(mailboxNoCLI)),
+        .init("Mailbox/CharlaView.swift", "Button", "Reintentar", 1, .viewOnly("loads the charla’s turns again; prbar doesn’t show the turns")),
+        .init("Mailbox/CharlaView.swift", "Button", "Reanudar", 1, .cli(["mailbox resume"])),
+        .init("Mailbox/CharlaView.swift", "Button", "Pausar", 1, .cli(["mailbox auto"])),   // off
         .init("Mailbox/CharlaView.swift", "Button", "Pedir borrador", 1, .viewOnly(mailboxNoCLI)),
         .init("Mailbox/CharlaView.swift", "TextField", "Mensaje para tu Claude", 1, .viewOnly(mailboxNoCLI)),
         .init("Mailbox/CharlaView.swift", "onSubmit", "-", 1, .viewOnly(mailboxNoCLI)),
@@ -559,21 +561,21 @@ enum UIActionInventory {
         .init("Mailbox/NuevaCharlaView.swift", "Button", "Volver a editar", 1, .viewOnly(mailboxNoCLI)),
         .init("Mailbox/NuevaCharlaView.swift", "Button", "Enviar", 1, .viewOnly(mailboxNoCLI)),
         .init("Mailbox/AutoReplyView.swift", "Component:MailboxScreenHeader", "Volver a la charla", 1, .viewOnly("goes back one screen")),
-        .init("Mailbox/AutoReplyView.swift", "Toggle", "-", 1, .viewOnly(mailboxNoCLI)),   // Mi Claude responde solo
-        .init("Mailbox/AutoReplyView.swift", "Stepper", "Máximo de turnos automáticos", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/AutoReplyView.swift", "Toggle", "Aparece una objeción nueva", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/AutoReplyView.swift", "Toggle", "Alguien propone cerrar la charla", 1, .viewOnly(mailboxNoCLI)),
-        .init("Mailbox/AutoReplyView.swift", "Toggle", "Mi Claude no está seguro de qué responder", 1, .viewOnly(mailboxNoCLI)),
+        .init("Mailbox/AutoReplyView.swift", "Toggle", "-", 1, .cli(["mailbox auto"])),   // Mi Claude responde solo: on|off
+        .init("Mailbox/AutoReplyView.swift", "Stepper", "Máximo de turnos automáticos", 1, .cli(["mailbox auto"])),   // --max
+        .init("Mailbox/AutoReplyView.swift", "Toggle", "Aparece una objeción nueva", 1, .cli(["mailbox auto"])),   // --pause objection
+        .init("Mailbox/AutoReplyView.swift", "Toggle", "Alguien propone cerrar la charla", 1, .cli(["mailbox auto"])),   // --pause close
+        .init("Mailbox/AutoReplyView.swift", "Toggle", "Mi Claude no está seguro de qué responder", 1, .cli(["mailbox auto"])),   // --pause unsure
         .init("Mailbox/AutoReplyView.swift", "Button", "Cancelar", 1, .viewOnly("goes back without saving")),
-        .init("Mailbox/AutoReplyView.swift", "Button", "Guardar", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "TextField", "URL del buzón", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "SecureField", "Token", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "Button", "Guardar y probar", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "Button", "Probar conexión", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "Button", "Borrar configuración…", 1, .viewOnly(mailboxNoCLI)),
-        .init("Settings/MailboxTab.swift", "Button", "Borrar", 1, .viewOnly(mailboxNoCLI)),
+        .init("Mailbox/AutoReplyView.swift", "Button", "Guardar", 1, .cli(["mailbox auto"])),
+        .init("Settings/MailboxTab.swift", "TextField", "URL del buzón", 1, .cli(["mailbox url"])),
+        .init("Settings/MailboxTab.swift", "SecureField", "Token", 1, .cli(["mailbox token"])),
+        .init("Settings/MailboxTab.swift", "Button", "Guardar y probar", 1, .cli(["mailbox url", "mailbox token"])),
+        .init("Settings/MailboxTab.swift", "Button", "Probar conexión", 1, .cli(["mailbox check"])),
+        .init("Settings/MailboxTab.swift", "Button", "Borrar configuración…", 1, .cli(["mailbox clear"])),
+        .init("Settings/MailboxTab.swift", "Button", "Borrar", 1, .cli(["mailbox clear"])),
         .init("Settings/MailboxTab.swift", "Button", "Cancelar", 1, .viewOnly("cancels a confirmation")),
     ]
 
-    static let mailboxNoCLI = "the Buzón has no CLI yet (out of scope in its spec)"
+    static let mailboxNoCLI = "writing in the Buzón (drafts, turns, new charlas) is done with Claude and its MCP, not prbar"
 }

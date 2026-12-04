@@ -160,6 +160,8 @@ let allTests: [TestCase] = []
     + RemoteReconcileTests.cases
     + RemoteFeedExtrasTests.cases
     + RemoteCLITests.cases
+    + MailboxCLITests.cases
+    + MailboxCommandsTests.cases
     + RemoteMacIntegrationTests.cases
     + RemoteSmokeTests.cases
     + ClaudeUsageTests.cases

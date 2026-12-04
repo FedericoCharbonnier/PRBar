@@ -25,6 +25,10 @@ enum AppCommandTests {
                 .claudeSet(changes: ClaudeChanges(filterEnabled: false, model: .set(value: "sonnet"), chatModel: .clear)),
                 .slackSetToggle(toggle: .reactStart, enabled: false),
                 .slackTemplateSet(template: .newPR, text: "{link}"),
+                .mailboxAuto(id: "c-abc123", enabled: true, maxTurns: 5, pauses: [.objection, .unsure]),
+                .mailboxAuto(id: "c-abc123", enabled: false, maxTurns: nil, pauses: nil),
+                .mailboxList(filter: .closed),
+                .mailboxFolder(id: "c-abc123", path: nil),
                 .toolsSet(tool: .gh, path: nil),
                 .merge(pr: "api#4", method: .squash, confirmed: true, expectedHeadOid: "c0ffee"),
                 .merge(pr: "api#4", method: nil, confirmed: false, expectedHeadOid: ""),
@@ -61,8 +65,9 @@ enum AppCommandTests {
             }
         },
         TestCase("app command: Name tiene un caso por comando") {
-            try expectEqual(AppCommand.Name.allCases.count, 134)
+            try expectEqual(AppCommand.Name.allCases.count, 144)
             try expectEqual(AppCommand.slackTokenSet(token: "xoxp-secret").name, .slackTokenSet)
+            try expectEqual(AppCommand.mailboxTokenSet(token: "secret").name, .mailboxTokenSet)
             try expectEqual(AppCommand.reviewCancel(pr: "x").name.rawValue, "reviewCancel")
             try expectEqual(AppCommand.claudePromptShow(stage: .review).name, .claudePromptShow)
         },
