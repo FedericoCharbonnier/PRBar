@@ -384,6 +384,20 @@ public final class FixtureActions: PRBarActions {
                                 online: true, requirePresence: enabled, notifications: true)
     }
     public func remoteSetMailbox(enabled: Bool) async throws -> RemoteStatusInfo { throw missing("remote") }
+
+    // MARK: MailboxActions (denied from the phone: never reached)
+    public func mailboxShow() -> MailboxInfo { MailboxInfo(serverURL: nil, hasToken: false, configured: false, connection: .notConfigured) }
+    public func mailboxSetURL(url: String) throws -> MailboxInfo { throw missing("Buzón") }
+    public func mailboxTokenSet(token: String) async throws -> MailboxCheckInfo { throw missing("Buzón") }
+    public func mailboxCheck() async throws -> MailboxCheckInfo { throw missing("Buzón") }
+    public func mailboxClear() throws { throw missing("Buzón") }
+    public func mailboxList(filter: MailboxListFilter?) async throws -> [CharlaInfo] { [] }
+    public func mailboxOpen(id: String) async throws -> MailboxOpenInfo { throw missing("Buzón") }
+    public func mailboxAuto(id: String, enabled: Bool, maxTurns: Int?, pauses: [MailboxPauseName]?) async throws -> CharlaAutoInfo {
+        throw missing("Buzón")
+    }
+    public func mailboxResume(id: String) async throws -> CharlaInfo { throw missing("Buzón") }
+    public func mailboxFolder(id: String, path: String?) async throws -> MailboxFolderInfo { throw missing("Buzón") }
 }
 
 /// `AppConfig.remote` in memory.

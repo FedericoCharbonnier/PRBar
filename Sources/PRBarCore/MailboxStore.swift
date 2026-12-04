@@ -277,14 +277,23 @@ public final class MailboxStore: ObservableObject {
 
     /// `GET /api/charlas/:id` into `details` (it also marks it as read).
     public func loadDetail(_ charlaID: String) async {
-        guard let api = currentAPI() else { return }
+        guard currentAPI() != nil else { return }
+        _ = try? await fetchDetail(charlaID)
+    }
+
+    /// `loadDetail` that also returns the detail or throws (`prbar mailbox auto` reads my settings from it).
+    @discardableResult
+    public func fetchDetail(_ charlaID: String) async throws -> CharlaDetail {
+        let api = try requireAPI()
         do {
             let detail = try await api.charla(id: charlaID)
             store(detail)
             detailErrors[charlaID] = nil
+            return detail
         } catch {
             detailErrors[charlaID] = redact(error.localizedDescription)
             handle(error, during: "detail")
+            throw error
         }
     }
 

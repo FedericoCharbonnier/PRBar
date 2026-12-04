@@ -231,7 +231,24 @@ public protocol ConflictsActions: AnyObject {
     func conflictsResolve(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo
 }
 
+/// El Buzón (spec 2026-12-04-prbar-buzon-cli). `MailboxStore` lo implementa salvo `mailboxOpen` (el popover es de la
+/// app); los errores del server llegan como `CommandFailure` con su código.
+@MainActor
+public protocol MailboxActions: AnyObject {
+    func mailboxShow() -> MailboxInfo
+    func mailboxSetURL(url: String) throws -> MailboxInfo
+    /// Guarda el token y lo prueba; si la prueba falla, queda guardado y lo dice el error.
+    func mailboxTokenSet(token: String) async throws -> MailboxCheckInfo
+    func mailboxCheck() async throws -> MailboxCheckInfo
+    func mailboxClear() throws
+    func mailboxList(filter: MailboxListFilter?) async throws -> [CharlaInfo]
+    func mailboxOpen(id: String) async throws -> MailboxOpenInfo
+    func mailboxAuto(id: String, enabled: Bool, maxTurns: Int?, pauses: [MailboxPauseName]?) async throws -> CharlaAutoInfo
+    func mailboxResume(id: String) async throws -> CharlaInfo
+    func mailboxFolder(id: String, path: String?) async throws -> MailboxFolderInfo
+}
+
 /// Lo que la app tiene que saber hacer para abrir el socket.
 public typealias PRBarActions = StatusActions & ReviewActions & RespondActions & MergeActions & ConfigActions
     & SlackActions & ChatCommandActions & UpdateCommandActions & InstructionCommandActions & ResourceActions
-    & RunnerActions & CIFixUsageActions & ConflictsActions & RemoteActions & SessionActions
+    & RunnerActions & CIFixUsageActions & ConflictsActions & RemoteActions & SessionActions & MailboxActions

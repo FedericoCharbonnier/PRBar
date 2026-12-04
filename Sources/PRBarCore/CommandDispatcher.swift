@@ -367,6 +367,29 @@ public enum CommandDispatcher {
             return try encode(try await actions.remoteSetPresenceRequirement(device: device, enabled: enabled))
         case .remoteSetMailbox(let enabled):
             return try encode(try await actions.remoteSetMailbox(enabled: enabled))
+        // El Buzón
+        case .mailboxShow:
+            return try encode(actions.mailboxShow())
+        case .mailboxSetURL(let url):
+            return try encode(try actions.mailboxSetURL(url: url))
+        case .mailboxTokenSet(let token):
+            return try encode(try await actions.mailboxTokenSet(token: token))
+        case .mailboxCheck:
+            return try encode(try await actions.mailboxCheck())
+        case .mailboxClear(let confirmed):
+            try requireConfirmation(confirmed, "Deleting the Buzón’s settings")
+            try actions.mailboxClear()
+            return .ok
+        case .mailboxList(let filter):
+            return try encode(try await actions.mailboxList(filter: filter))
+        case .mailboxOpen(let id):
+            return try encode(try await actions.mailboxOpen(id: id))
+        case .mailboxAuto(let id, let enabled, let maxTurns, let pauses):
+            return try encode(try await actions.mailboxAuto(id: id, enabled: enabled, maxTurns: maxTurns, pauses: pauses))
+        case .mailboxResume(let id):
+            return try encode(try await actions.mailboxResume(id: id))
+        case .mailboxFolder(let id, let path):
+            return try encode(try await actions.mailboxFolder(id: id, path: path))
         }
     }
 }

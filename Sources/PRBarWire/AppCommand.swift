@@ -203,13 +203,33 @@ public enum AppCommand: Codable, Equatable, Sendable {
     case remoteSetPresenceRequirement(device: String, enabled: Bool)
     /// Dejar el último estado cifrado en el buzón del relay (spec V.3).
     case remoteSetMailbox(enabled: Bool)
+    // El Buzón (spec 2026-12-04-prbar-buzon-cli). Todos denegados desde el teléfono.
+    case mailboxShow
+    /// Guarda la URL del server (el store vuelve a empezar).
+    case mailboxSetURL(url: String)
+    /// `token` es un secreto (como `slackTokenSet`): va al Keychain y se prueba; nunca vuelve.
+    case mailboxTokenSet(token: String)
+    /// "Probar conexión" (`GET /api/me`).
+    case mailboxCheck
+    /// "Borrar configuración…": URL, token y carpetas de contexto.
+    case mailboxClear(confirmed: Bool)
+    /// La lista del popover (nil = Abiertas), después de consultar al server.
+    case mailboxList(filter: MailboxListFilter?)
+    /// Muestra esa charla en el popover.
+    case mailboxOpen(id: String)
+    /// Mis ajustes de auto-respuesta de una charla. `maxTurns`/`pauses` nil = como están.
+    case mailboxAuto(id: String, enabled: Bool, maxTurns: Int?, pauses: [MailboxPauseName]?)
+    /// "Reanudar".
+    case mailboxResume(id: String)
+    /// La carpeta local de contexto de mi Claude (`path` nil = quitarla). `path` ya es absoluta.
+    case mailboxFolder(id: String, path: String?)
 
     /// Lo que cambia algo en GitHub o Slack con una sola llamada: si la CLI se va a mitad (Ctrl-C), la llamada sigue
     /// hasta el final (cortarla dejaría el merge, el review o el token en un estado desconocido). Lo demás se cancela
     /// con la conexión (las esperas de `--wait`, el chat).
     public var runsToCompletion: Bool {
         switch self {
-        case .merge, .reviewPublish, .slackSelfTest, .slackTokenSet, .remoteEnable: true
+        case .merge, .reviewPublish, .slackSelfTest, .slackTokenSet, .remoteEnable, .mailboxTokenSet: true
         default: false
         }
     }
@@ -240,6 +260,8 @@ public enum AppCommand: Codable, Equatable, Sendable {
         case setAlwaysShowInDock
         case setTerminal, setTerminalCommand, setKeepSessionFolders
         case sessionList, sessionOpen
+        case mailboxShow, mailboxSetURL, mailboxTokenSet, mailboxCheck, mailboxClear, mailboxList, mailboxOpen, mailboxAuto
+        case mailboxResume, mailboxFolder
     }
 
     public var name: Name {
@@ -378,6 +400,16 @@ public enum AppCommand: Codable, Equatable, Sendable {
         case .remoteReset: .remoteReset
         case .remoteSetPresenceRequirement: .remoteSetPresenceRequirement
         case .remoteSetMailbox: .remoteSetMailbox
+        case .mailboxShow: .mailboxShow
+        case .mailboxSetURL: .mailboxSetURL
+        case .mailboxTokenSet: .mailboxTokenSet
+        case .mailboxCheck: .mailboxCheck
+        case .mailboxClear: .mailboxClear
+        case .mailboxList: .mailboxList
+        case .mailboxOpen: .mailboxOpen
+        case .mailboxAuto: .mailboxAuto
+        case .mailboxResume: .mailboxResume
+        case .mailboxFolder: .mailboxFolder
         }
     }
 }
