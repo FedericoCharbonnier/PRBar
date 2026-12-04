@@ -22,13 +22,16 @@ let mailboxDetailJSON = #"""
 {"id":"c-abc123","title":"Caché de sesiones","author":"fede","participants":["fede","ale"],"status":"paused",
  "unread":false,"paused_reason":"objection","auto_streak":0,
  "last_turn":{"author":"ale","kind":"reply","auto":false,"preview":"…","created_at":"2026-12-04T10:00:00Z"},
- "my_auto":{"enabled":true,"max_turns":5},"updated_at":"2026-12-04T10:00:00Z",
+ "my_auto":{"enabled":true,"max_turns":5},"updated_at":"2026-12-04T10:00:00Z","created_at":"2026-12-04T09:00:00Z",
+ "closing_summary":null,"closed_at":null,
  "turnos":[
   {"id":1,"author":"fede","kind":"proposal","auto":0,"unsure":0,"created_at":"2026-12-04T09:00:00Z",
    "payload":{"objective":"Cachear sesiones","context":"Redis","decided":["Usar Redis"],"open_questions":["¿TTL?","¿Clave?"],"content":"…"}},
   {"id":2,"author":"ale","kind":"reply","auto":1,"unsure":0,"created_at":"2026-12-04T10:00:00Z",
    "payload":{"answers":[{"question_index":1,"stance":"object","comment":"Muy largo","question":"¿TTL?"},
                          {"question_index":2,"stance":"agree","comment":"Ok","question":"¿Clave?"}],"general_notes":"Bien"}},
+  {"id":4,"author":"ale","kind":"reply","auto":false,"unsure":false,"created_at":"2026-12-04T10:01:00Z",
+   "payload":{"answers":[],"general_notes":null}},
   {"id":3,"author":"fede","kind":"message","auto":0,"unsure":1,"created_at":"2026-12-04T10:05:00Z",
    "payload":{"text":"¿Cerramos?","proposes_close":true}}],
  "auto_settings":[{"user":"fede","enabled":1,"max_turns":5,"pause_on_objection":1,"pause_on_close_proposal":0,"pause_on_unsure":1},
@@ -93,7 +96,10 @@ enum MailboxClientTests {
             try expectEqual(transport.requests[0].url?.path, "/api/charlas/c-abc123")
             try expectEqual(detail.summary.status, .paused)
             try expectEqual(detail.summary.pausedReason, .objection)
-            try expectEqual(detail.turnos.map(\.id), [1, 2, 3])
+            try expectEqual(detail.turnos.map(\.id), [1, 2, 4, 3])
+            try expectEqual(detail.turnos[2].payload, .reply(answers: [], generalNotes: nil))
+            try expectEqual(detail.summary.createdAt, "2026-12-04T09:00:00Z")
+            try expectEqual(detail.closingSummary, nil)
             try expectEqual(detail.proposal?.openQuestions, ["¿TTL?", "¿Clave?"])
             try expectEqual(detail.proposal?.decided, ["Usar Redis"])
             try expectEqual(detail.turnos[1].payload, .reply(answers: [
@@ -101,8 +107,8 @@ enum MailboxClientTests {
                 MailboxAnswer(questionIndex: 2, stance: .agree, comment: "Ok", question: "¿Clave?"),
             ], generalNotes: "Bien"))
             try expectEqual(detail.turnos[1].auto, true)
-            try expectEqual(detail.turnos[2].payload, .message(text: "¿Cerramos?", proposesClose: true))
-            try expectEqual(detail.turnos[2].unsure, true)
+            try expectEqual(detail.turnos[3].payload, .message(text: "¿Cerramos?", proposesClose: true))
+            try expectEqual(detail.turnos[3].unsure, true)
             try expectEqual(detail.autoSettings(of: "fede"), MailboxAutoSettings(enabled: true, maxTurns: 5, pauseOnCloseProposal: false))
             try expectEqual(detail.autoSettings(of: "ale")?.enabled, false)
             try expect(!detail.owesReply("fede"), "the author never owes a reply")
@@ -195,7 +201,7 @@ enum MailboxClientTests {
             let cases: [(Int, String, MailboxErrorCode)] = [
                 (409, "auto_disabled", .autoDisabled), (409, "paused", .paused), (409, "limit", .limit),
                 (409, "too_soon", .tooSoon), (409, "closed", .closed), (403, "forbidden", .forbidden),
-                (404, "not_found", .notFound), (400, "invalid", .invalid), (401, "unauthorized", .unauthorized),
+                (404, "not_found", .notFound), (400, "validation", .invalid), (401, "unauthorized", .unauthorized),
             ]
             for (status, code, expected) in cases {
                 let body = #"{"error":{"code":"\#(code)","message":"No se puede"}}"#

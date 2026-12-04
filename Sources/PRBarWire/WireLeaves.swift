@@ -1022,6 +1022,8 @@ public struct ProcessActivity: Codable, Hashable, Sendable {
         case ciFix
         /// Resolve Conflicts (spec C).
         case conflicts
+        /// The mailbox's responder: a draft or an auto-reply in a charla.
+        case mailbox
     }
 
     public var kind: Kind
@@ -1056,6 +1058,8 @@ public struct ProcessActivity: Codable, Hashable, Sendable {
     public static let instructions = ProcessActivity(kind: .instructions, title: "Instructions chat")
     public static let update = ProcessActivity(kind: .update, title: "Update build")
     public static let slack = ProcessActivity(kind: .slack, title: "Slack")
+    /// The mailbox's responder in one charla.
+    public static func mailbox(_ title: String) -> ProcessActivity { .init(kind: .mailbox, title: "Buzón · \(title)") }
 
     /// `acme/api#317` → `api#317`.
     public static func shortPR(_ prID: String) -> String {

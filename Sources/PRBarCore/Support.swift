@@ -155,6 +155,14 @@ public enum AppPaths {
     public static var instructionsChatDir: URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("PRBar/instructions-chat", isDirectory: true)
     }
+    /// The mailbox responder's log (every `claude -p` of the Buzón).
+    public static var mailboxLog: URL {
+        logFile.deletingLastPathComponent().appendingPathComponent("mailbox.log")
+    }
+    /// The responder's cwd when the charla has no context folder: empty, and Claude gets no tools.
+    public static var mailboxDir: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("PRBar/mailbox", isDirectory: true)
+    }
     public static var instructionsChatLog: URL {
         logFile.deletingLastPathComponent().appendingPathComponent("instructions-chat.log")
     }

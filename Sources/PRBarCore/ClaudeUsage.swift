@@ -165,6 +165,7 @@ public enum ClaudeUsageStage {
         if lower.hasPrefix("fix") { return "fix" }
         if lower.hasPrefix("instructions chat") { return "instructions chat" }
         if lower.hasPrefix("chat") { return "chat" }
+        if lower.hasPrefix("mailbox") { return "mailbox" }
         return text.isEmpty ? "claude" : String(text.prefix(40))
     }
 }

@@ -15,6 +15,7 @@ public struct MailboxErrorCode: RawRepresentable, Hashable, Sendable, CustomStri
     // 403, 404, 400, 401.
     public static let forbidden = MailboxErrorCode(rawValue: "forbidden")
     public static let notFound = MailboxErrorCode(rawValue: "not_found")
+    /// 400. The server sends `validation`; it's read as this code.
     public static let invalid = MailboxErrorCode(rawValue: "invalid")
     public static let unauthorized = MailboxErrorCode(rawValue: "unauthorized")
     /// Client side: no connection, a timeout, a 5xx (the proxy with the server down) or a response that isn't the API's.
@@ -199,7 +200,8 @@ public struct MailboxClient: MailboxAPI {
         let inner = (try? JSONDecoder().decode(Envelope.self, from: body))?.error
         let message = inner?.message ?? ""
         if let code = inner?.code, !code.isEmpty {
-            return MailboxError(code: MailboxErrorCode(rawValue: code), status: status, message: message)
+            return MailboxError(code: code == "validation" ? .invalid : MailboxErrorCode(rawValue: code), status: status,
+                                message: message)
         }
         let code: MailboxErrorCode = switch status {
         case 400: .invalid

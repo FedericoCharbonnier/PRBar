@@ -13,6 +13,8 @@ public struct PromptFence: Hashable, Sendable {
     public static let descriptionTag = "PR_DESCRIPTION"
     public static let baseCommitsTag = "BASE_COMMITS"
     public static let prDiffTag = "PR_DIFF"
+    /// The mailbox: a charla (everyone's turns) and a free-text request for a proposal.
+    public static let charlaTag = "CHARLA"
 
     public let nonce: String
 
@@ -54,7 +56,7 @@ public enum UntrustedText {
     /// PRBar's headings, defused with a "(quoted)" mark when they appear in untrusted text.
     static let headings = [RulesPrompt.heading, "PRBar's rules for this run", "The user says:"]
 
-    private static let tags = "(?:USER_RULES|USER|COMMENT|PR_DESCRIPTION|CI_LOG|BASE_COMMITS|PR_DIFF|PREVIOUS_REVIEW)"
+    private static let tags = "(?:USER_RULES|USER|COMMENT|PR_DESCRIPTION|CI_LOG|BASE_COMMITS|PR_DIFF|PREVIOUS_REVIEW|CHARLA)"
     // `<<<USER…`, `<<< COMMENT…` and `…USER_RULES_x>>>`, `COMMENT >>>`, any case. Heredocs (`<<<EOF`) and shifts
     // (`a >>> 2`) stay as they are: they can't pass for PRBar's markers.
     private static let openMarker = try! NSRegularExpression(pattern: "<<<(\\s*)(?=\(tags))", options: [.caseInsensitive])

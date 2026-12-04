@@ -163,10 +163,11 @@ public struct CharlaSummary: Hashable, Codable, Sendable, Identifiable {
     public var lastTurn: MailboxLastTurn?
     public var myAuto: MailboxMyAuto
     public var updatedAt: String
+    public var createdAt: String
 
     public init(id: String, title: String, author: String, participants: [String], status: CharlaStatus, unread: Bool = false,
                 pausedReason: MailboxPauseReason? = nil, autoStreak: Int = 0, lastTurn: MailboxLastTurn? = nil,
-                myAuto: MailboxMyAuto = MailboxMyAuto(), updatedAt: String = "") {
+                myAuto: MailboxMyAuto = MailboxMyAuto(), updatedAt: String = "", createdAt: String = "") {
         self.id = id
         self.title = title
         self.author = author
@@ -178,10 +179,12 @@ public struct CharlaSummary: Hashable, Codable, Sendable, Identifiable {
         self.lastTurn = lastTurn
         self.myAuto = myAuto
         self.updatedAt = updatedAt
+        self.createdAt = createdAt
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, author, participants, status, unread
+        case createdAt = "created_at"
         case pausedReason = "paused_reason"
         case autoStreak = "auto_streak"
         case lastTurn = "last_turn"
@@ -202,6 +205,7 @@ public struct CharlaSummary: Hashable, Codable, Sendable, Identifiable {
         lastTurn = try c.decodeIfPresent(MailboxLastTurn.self, forKey: .lastTurn)
         myAuto = try c.decodeIfPresent(MailboxMyAuto.self, forKey: .myAuto) ?? MailboxMyAuto()
         updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
     }
 
     public var isOpen: Bool { status != .closed }
@@ -413,11 +417,17 @@ public struct CharlaDetail: Hashable, Decodable, Sendable, Identifiable {
     public var summary: CharlaSummary
     public var turnos: [MailboxTurno]
     public var autoSettings: [MailboxParticipantAuto]
+    /// The author's summary when closing, if any.
+    public var closingSummary: String?
+    public var closedAt: String?
 
-    public init(summary: CharlaSummary, turnos: [MailboxTurno], autoSettings: [MailboxParticipantAuto] = []) {
+    public init(summary: CharlaSummary, turnos: [MailboxTurno], autoSettings: [MailboxParticipantAuto] = [],
+                closingSummary: String? = nil, closedAt: String? = nil) {
         self.summary = summary
         self.turnos = turnos
         self.autoSettings = autoSettings
+        self.closingSummary = closingSummary
+        self.closedAt = closedAt
     }
 
     public var id: String { summary.id }
@@ -425,6 +435,8 @@ public struct CharlaDetail: Hashable, Decodable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case turnos
         case autoSettings = "auto_settings"
+        case closingSummary = "closing_summary"
+        case closedAt = "closed_at"
     }
 
     private struct NamedAuto: Decodable {
@@ -446,6 +458,8 @@ public struct CharlaDetail: Hashable, Decodable, Sendable, Identifiable {
         summary = try CharlaSummary(from: decoder)
         let c = try decoder.container(keyedBy: CodingKeys.self)
         turnos = try c.decodeIfPresent([MailboxTurno].self, forKey: .turnos) ?? []
+        closingSummary = try c.decodeIfPresent(String.self, forKey: .closingSummary)
+        closedAt = try c.decodeIfPresent(String.self, forKey: .closedAt)
         if let list = try? c.decodeIfPresent([NamedAuto].self, forKey: .autoSettings) {
             autoSettings = list.map { MailboxParticipantAuto(user: $0.user, settings: $0.settings) }
         } else if let map = try? c.decodeIfPresent([String: MailboxAutoSettings].self, forKey: .autoSettings) {

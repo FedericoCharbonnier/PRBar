@@ -181,6 +181,7 @@ let allTests: [TestCase] = []
     + ReviewMemoryTests.cases
     + LiveProgressTests.cases
     + MailboxClientTests.cases
+    + MailboxResponderTests.cases
 
 let filter = CommandLine.arguments.dropFirst().first
 let selected = allTests.filter { test in
