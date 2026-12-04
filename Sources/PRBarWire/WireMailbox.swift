@@ -91,6 +91,8 @@ public struct CharlaInfo: Codable, Equatable, Sendable {
     public var title: String
     public var author: String
     public var participants: [String]
+    /// Los demás (autor y participantes sin mí), para "with Ale and Mati".
+    public var others: [String]
     /// El estado del server: `your_turn`, `waiting`, `paused`, `closed`…
     public var status: String
     public var chip: Chip
@@ -111,7 +113,7 @@ public struct CharlaInfo: Codable, Equatable, Sendable {
     public var contextFolder: String?
     public var updatedAt: Date?
 
-    public init(id: String, title: String, author: String, participants: [String], status: String, chip: Chip,
+    public init(id: String, title: String, author: String, participants: [String], others: [String] = [], status: String, chip: Chip,
                 pausedReason: String? = nil, myAuto: Bool = false, autoTurn: Int = 0, autoMaxTurns: Int = 10,
                 unread: Bool = false, waitingOnMe: Bool = false, running: Bool = false, note: String? = nil,
                 lastTurn: CharlaTurnInfo? = nil, contextFolder: String? = nil, updatedAt: Date? = nil) {
@@ -119,6 +121,7 @@ public struct CharlaInfo: Codable, Equatable, Sendable {
         self.title = title
         self.author = author
         self.participants = participants
+        self.others = others
         self.status = status
         self.chip = chip
         self.pausedReason = pausedReason

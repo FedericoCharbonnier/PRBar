@@ -201,6 +201,17 @@ public enum CLIRouter {
         .init("slack check", [.slackCheck], ["slack", "check"]),
         .init("slack test", [.slackSelfTest], ["slack", "test", "--yes"]),
         .init("slack channels", [.slackChannels], ["slack", "channels"]),
+        // El Buzón
+        .init("mailbox show", [.mailboxShow], ["mailbox", "show"]),
+        .init("mailbox url", [.mailboxSetURL], ["mailbox", "url", "https://buzon.example.com"]),
+        .init("mailbox token", [.mailboxTokenSet], ["mailbox", "token", "--stdin"]),
+        .init("mailbox check", [.mailboxCheck], ["mailbox", "check"]),
+        .init("mailbox clear", [.mailboxClear], ["mailbox", "clear", "--yes"]),
+        .init("mailbox list", [.mailboxList], ["mailbox", "list"], ["mailbox", "list", "--waiting"], ["mailbox", "list", "--closed"]),
+        .init("mailbox open", [.mailboxOpen], ["mailbox", "open", "c-abc123"]),
+        .init("mailbox auto", [.mailboxAuto], ["mailbox", "auto", "c-abc123", "on", "--max", "5", "--pause", "objection,unsure"]),
+        .init("mailbox resume", [.mailboxResume], ["mailbox", "resume", "c-abc123"]),
+        .init("mailbox folder", [.mailboxFolder], ["mailbox", "folder", "c-abc123", "/tmp"], ["mailbox", "folder", "c-abc123", "--clear"]),
     ]
 
     /// Todas las rutas que existen (para el inventario de la UI, Task 21).

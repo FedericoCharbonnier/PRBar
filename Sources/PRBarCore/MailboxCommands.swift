@@ -192,7 +192,7 @@ extension MailboxStore {
                            preview: UntrustedText.singleLine($0.preview, limit: 200), createdAt: MailboxDate.parse($0.createdAt))
         }
         return CharlaInfo(id: charla.id, title: charla.title, author: charla.author, participants: charla.participants,
-                          status: charla.status.rawValue, chip: chip, pausedReason: charla.pausedReason?.rawValue,
+                          others: MailboxNames.others(charla, me: me), status: charla.status.rawValue, chip: chip, pausedReason: charla.pausedReason?.rawValue,
                           myAuto: charla.myAuto.enabled, autoTurn: charla.autoStreak, autoMaxTurns: charla.myAuto.maxTurns,
                           unread: charla.unread, waitingOnMe: needsAttention(charla), running: isRunning(charla.id),
                           note: runNotes[charla.id], lastTurn: last, contextFolder: contextFolder(for: charla.id),
