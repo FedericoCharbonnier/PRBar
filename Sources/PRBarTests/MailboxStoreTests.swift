@@ -284,6 +284,98 @@ enum MailboxStoreTests {
             try expectEqual(r.api.posted.count, MailboxStore.maxReposts)
             try expectEqual(r.responder.requests.count, 1)
         },
+        TestCase("mailbox store: una corrida en cola no corre si la charla ya no está en ese turno") { @MainActor in
+            let h = try harness()
+            h.responder.gated = true
+            h.responder.result = { _, _ in .posted(MailboxPostedTurno(turnoID: 5)) }
+            for id in ["a", "b", "c"] { h.api.details[id] = mailboxDetail(id: id) }
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true), summary("b", status: .yourTurn, auto: true),
+                                           summary("c", status: .yourTurn, auto: true)])
+            await h.store.refresh()
+            try await mailboxWait({ h.responder.requests.count == 1 })
+            // Meanwhile b was answered by hand (now waiting) and c got a new turn.
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true), summary("b", status: .waiting, auto: true),
+                                           summary("c", status: .yourTurn, auto: true, lastAuthor: "sol", lastAt: "t2")])
+            await h.store.refresh()
+            h.responder.open()
+            try await mailboxWait({ h.store.runningKeys.isEmpty && h.responder.requests.count >= 2 })
+            try await Task.sleep(nanoseconds: 20_000_000)
+            try await mailboxWait({ h.store.runningKeys.isEmpty })
+            // a ran; b never ran; c's stale run was skipped and the new turn got its own run.
+            try expectEqual(h.responder.requests.map(\.detail.id).sorted(), ["a", "c"])
+            try expectEqual(h.store.runNotes, [:])
+            try expectEqual(h.store.failedAutoTurns, [:])
+        },
+        TestCase("mailbox store: stale y not_your_turn se descartan en silencio") { @MainActor in
+            for code in [MailboxErrorCode.stale, .notYourTurn] {
+                let h = try harness()
+                h.responder.result = { _, _ in throw MailboxError(code: code, status: 409, message: "x") }
+                h.api.details["a"] = mailboxDetail(id: "a")
+                h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true)])
+                await h.store.refresh()
+                try await mailboxWait({ h.responder.requests.count == 1 && h.store.runningKeys.isEmpty })
+                try await Task.sleep(nanoseconds: 20_000_000)
+                try expectEqual(h.store.runNotes, [:])
+                try expectEqual(h.store.failedAutoTurns, [:])
+                try expectEqual(h.store.badgeCount, 0)
+            }
+        },
+        TestCase("mailbox store: un auto que falla cuenta en el badge y notifica una vez; resume lo limpia y vuelve a correr") { @MainActor in
+            let h = try harness()
+            h.responder.result = { _, _ in throw MailboxResponderError.invalidDraft("x") }
+            h.api.details["a"] = mailboxDetail(id: "a")
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true)])
+            await h.store.refresh()
+            try await mailboxWait({ h.store.failedAutoTurns["a"] != nil && h.store.runningKeys.isEmpty })
+            try expectEqual(h.store.badgeCount, 1)
+            try expectEqual(h.notified.value.count, 1)
+            try expect(h.notified.value[0].body.contains("no pudo responder"), h.notified.value[0].body)
+            await h.store.refresh()
+            try expectEqual(h.notified.value.count, 1)
+            try expectEqual(h.responder.requests.count, 1)
+            h.responder.result = { _, _ in .posted(MailboxPostedTurno(turnoID: 3)) }
+            try await h.store.resume("a")
+            try expectEqual(h.store.failedAutoTurns, [:])
+            try await mailboxWait({ h.responder.requests.count == 2 && h.store.runningKeys.isEmpty })
+            try expectEqual(h.store.badgeCount, 0)
+            // A failure only lasts while the charla is on that turn.
+            h.responder.result = { _, _ in throw MailboxResponderError.invalidDraft("x") }
+            h.api.listFallback = .success([summary("a", status: .yourTurn, auto: true, lastAt: "t5")])
+            await h.store.refresh()
+            try await mailboxWait({ h.store.failedAutoTurns["a"] != nil && h.store.runningKeys.isEmpty })
+            h.api.listFallback = .success([summary("a", status: .waiting, auto: true, lastAuthor: "ale", lastAt: "t6")])
+            await h.store.refresh()
+            try expectEqual(h.store.failedAutoTurns, [:])
+            try expectEqual(h.store.badgeCount, 0)
+        },
+        TestCase("mailbox store: una corrida cancelada que termina tarde no libera la nueva") { @MainActor in
+            let h = try harness()
+            h.responder.gated = true
+            h.api.details["a"] = mailboxDetail(id: "a")
+            h.api.listFallback = .success([summary("a", status: .yourTurn)])
+            await h.store.refresh()
+            try expect(h.store.draft(for: "a", instruction: nil))
+            try await mailboxWait({ h.responder.requests.count == 1 })
+            h.store.cancelRuns()
+            try expect(h.store.draft(for: "a", instruction: nil))
+            try await mailboxWait({ h.responder.requests.count == 2 })
+            try await Task.sleep(nanoseconds: 30_000_000)
+            try expect(h.store.isRunning("a"), "the cancelled run's end must not free the new one")
+            h.responder.open()
+            try await mailboxWait({ !h.store.isRunning("a") && h.store.drafts["a"] != nil })
+        },
+        TestCase("mailbox store: el token guardado queda en los secretos de Redactor") { @MainActor in
+            let h = try harness()
+            let token = "mailbox-token-0123456789"
+            try h.store.saveSettings(serverURL: "https://buzon.example.com", token: token)
+            h.store.stop()
+            try expect(Redactor.registeredSecrets.contains(token))
+            try expectEqual(Redactor.redact("Bearer \(token)", secrets: []), "Bearer ***")
+            Redactor.unregister(token)
+            try expect(!Redactor.registeredSecrets.contains(token))
+            Redactor.register("short")
+            try expect(!Redactor.registeredSecrets.contains("short"), "short values aren't registered")
+        },
         TestCase("mailbox store: auto que falla deja 'no pude responder' y no publica; sin claude no corre") { @MainActor in
             let h = try harness()
             h.responder.result = { _, _ in throw MailboxResponderError.invalidDraft("x") }

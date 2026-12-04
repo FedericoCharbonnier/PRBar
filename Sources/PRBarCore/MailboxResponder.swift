@@ -153,7 +153,10 @@ public enum MailboxPrompts {
     /// A proposal from free text (Nueva charla › "Armar propuesta").
     public static func proposal(me: String, to: [String], title: String, request: String, hasTools: Bool,
                                 fence: PromptFence) -> String {
-        [
+        // Names come from the server: outside the fence they go as one short line.
+        let me = UntrustedText.singleLine(me, limit: 60)
+        let to = to.map { UntrustedText.singleLine($0, limit: 60) }
+        return [
             "You are \(me)'s Claude. \(me) wants to open a \"charla\" on the team's mailbox with \(to.isEmpty ? "the team" : to.joined(separator: ", ")) "
                 + "so their Claudes review something. Turn \(me)'s request into a proposal. You never post anything: \(me) "
                 + "reviews and sends it.",
@@ -350,7 +353,9 @@ public struct MailboxResponder: MailboxResponding {
         case .draft:
             return .draft(draft)
         case .auto:
-            let turno = draft.turno(auto: true)
+            var turno = draft.turno(auto: true)
+            // The server refuses it if the charla moved past the last turn Claude saw.
+            turno.afterTurnoID = request.detail.turnos.map(\.id).max()
             do {
                 return .posted(try await api.postTurno(turno, charlaID: request.detail.id))
             } catch let error as MailboxError {

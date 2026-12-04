@@ -59,8 +59,18 @@ public final class MailboxStore: ObservableObject {
     @Published public private(set) var consecutiveNetworkErrors = 0
     @Published public private(set) var lastRefresh: Date?
 
-    /// Open charlas that are paused, or my turn with my auto off (spec "badgeCount").
-    public var badgeCount: Int { charlas.filter(\.needsMe).count }
+    /// Charlas whose automatic reply failed on their current turn (`turnKey`), by id: they count in the badge and
+    /// notify once, since with my auto on they'd otherwise wait invisibly. Cleared by `resume`, `saveAuto` and a new turn.
+    @Published public private(set) var failedAutoTurns: [String: String] = [:]
+
+    /// Open charlas that are paused, or my turn with my auto off (spec "badgeCount"), plus those whose auto-reply
+    /// failed on the current turn.
+    public var badgeCount: Int { charlas.filter(needsAttention).count }
+
+    /// The badge's condition for one charla.
+    public func needsAttention(_ charla: CharlaSummary) -> Bool {
+        charla.needsMe || (charla.isOpen && failedAutoTurns[charla.id] == charla.turnKey)
+    }
     public var settings: MailboxSettings? { configStore.config.mailbox }
     /// A server and a token: the popover shows the icon.
     public var isConfigured: Bool { settings?.baseURL != nil && hasToken }
@@ -97,6 +107,8 @@ public final class MailboxStore: ObservableObject {
     /// The turn each charla's last auto run answered (`turnKey`): never two automatic runs for the same turn, even if
     /// one failed or the server refused it (a 409 isn't retried).
     private var autoAttempted: [String: String] = [:]
+    /// The run currently holding each key in `runningKeys`: a cancelled run that ends late doesn't touch a newer one.
+    private var runTokens: [String: UUID] = [:]
     /// Bumped on every settings change: answers from the old server/token are dropped.
     private var generation = 0
 
@@ -129,13 +141,18 @@ public final class MailboxStore: ObservableObject {
         let sleep = self.sleep
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                guard let self else { return }
-                await self.refresh()
-                guard self.pollTask != nil, self.connection != .invalidToken else { return }
-                let interval = self.currentPollInterval
+                // `self` is bound only while it's used: never across the sleep.
+                guard let interval = await self?.pollOnce() else { return }
                 do { try await sleep(interval) } catch { return }
             }
         }
+    }
+
+    /// One poll; the interval until the next, or nil to stop.
+    private func pollOnce() async -> TimeInterval? {
+        await refresh()
+        guard pollTask != nil, connection != .invalidToken else { return nil }
+        return currentPollInterval
     }
 
     public func stop() {
@@ -174,6 +191,8 @@ public final class MailboxStore: ObservableObject {
             let list = try await api.charlas()
             guard generation == self.generation else { return }
             charlas = list
+            // A failure only counts while the charla is still on that turn.
+            failedAutoTurns = failedAutoTurns.filter { id, key in list.contains { $0.id == id && $0.turnKey == key } }
             consecutiveNetworkErrors = 0
             connection = .connected
             lastRefresh = Date()
@@ -208,7 +227,7 @@ public final class MailboxStore: ObservableObject {
     // MARK: Notifications
 
     private func planNotifications() {
-        let needing = charlas.filter(\.needsMe)
+        let needing = charlas.filter(needsAttention)
         guard seeded else {
             notifiedTurns.formUnion(needing.map(\.turnKey))
             seeded = true
@@ -217,12 +236,14 @@ public final class MailboxStore: ObservableObject {
         let fresh = needing.filter { !notifiedTurns.contains($0.turnKey) }
         notifiedTurns.formUnion(fresh.map(\.turnKey))
         guard !fresh.isEmpty, configStore.config.notifications.isOn(.mailbox) else { return }
-        notify(fresh.map(Self.notification))
+        notify(fresh.map { Self.notification($0, autoFailed: failedAutoTurns[$0.id] == $0.turnKey) })
     }
 
-    static func notification(_ charla: CharlaSummary) -> PlannedNotification {
+    static func notification(_ charla: CharlaSummary, autoFailed: Bool = false) -> PlannedNotification {
         let body: String
-        if charla.status == .paused {
+        if autoFailed && !charla.needsMe {
+            body = "Tu Claude no pudo responder, revisalo vos."
+        } else if charla.status == .paused {
             body = "Pausada: " + (charla.pausedReason?.text ?? "revisala")
         } else if let last = charla.lastTurn {
             body = "Te toca responder · \(last.author): \(UntrustedText.singleLine(last.preview, limit: 140))"
@@ -243,8 +264,12 @@ public final class MailboxStore: ObservableObject {
         for charla in charlas where charla.wantsAutoReply && !scheduler.isActive(charla.id)
             && autoAttempted[charla.id] != charla.turnKey {
             guard case .success = responder(cachedToken) else { return }
+            let previous = autoAttempted[charla.id]
             autoAttempted[charla.id] = charla.turnKey
-            _ = enqueueRun(charlaID: charla.id, title: charla.title, mode: .auto, instruction: nil)
+            // Not taken (a re-post still holds the charla): tried again on a later query.
+            if !enqueueRun(charlaID: charla.id, title: charla.title, mode: .auto, instruction: nil) {
+                autoAttempted[charla.id] = previous
+            }
         }
     }
 
@@ -325,9 +350,9 @@ public final class MailboxStore: ObservableObject {
         let request = MailboxProposalRequest(me: me, to: to, title: title, request: request,
                                              contextFolder: Self.folderURL(contextFolder))
         let outcome = JobOutcomeSlot<Result<MailboxProposal, Error>>()
+        let token = UUID()
         let finished: @MainActor (Result<Void, Error>) -> Void = { [weak self] _ in
-            guard let self else { return }
-            self.runningKeys.remove(Self.newCharlaKey)
+            guard let self, self.endRun(Self.newCharlaKey, token: token) else { return }
             switch outcome.value {
             case .success(let proposal)?: self.proposalDraft = proposal
             case .failure(let error)?:
@@ -338,8 +363,8 @@ public final class MailboxStore: ObservableObject {
         let accepted = scheduler.enqueue(Self.newCharlaKey, activity: .mailbox(title.isEmpty ? "Nueva charla" : title),
                                          onStart: {}, work: {
             do { outcome.value = .success(try await responder.proposal(request)) } catch { outcome.value = .failure(error) }
-        }, onComplete: finished, onCancelledEnd: { [weak self] _ in self?.runningKeys.remove(Self.newCharlaKey) })
-        if accepted { runningKeys.insert(Self.newCharlaKey) }
+        }, onComplete: finished, onCancelledEnd: { [weak self] _ in _ = self?.endRun(Self.newCharlaKey, token: token) })
+        if accepted { beginRun(Self.newCharlaKey, token: token) }
         return accepted
     }
 
@@ -374,6 +399,7 @@ public final class MailboxStore: ObservableObject {
                                 MailboxAutoSettings.maxTurnsRange.upperBound)
         do {
             let saved = try await api.saveAuto(settings, charlaID: charlaID)
+            clearAutoFailure(charlaID)
             try setContextFolder(contextFolder, for: charlaID)
             await reload(charlaID)
             return saved
@@ -388,6 +414,7 @@ public final class MailboxStore: ObservableObject {
         let api = try requireAPI()
         do {
             try await api.resume(charlaID: charlaID)
+            clearAutoFailure(charlaID)
             runNotes[charlaID] = nil
             await reload(charlaID)
         } catch {
@@ -412,6 +439,7 @@ public final class MailboxStore: ObservableObject {
     public func cancelRuns() {
         scheduler.cancelAll()
         runningKeys = []
+        runTokens = [:]
     }
 
     // MARK: Settings
@@ -450,6 +478,7 @@ public final class MailboxStore: ObservableObject {
         if let token = Self.nonBlank(token) {
             try secrets.write(token, for: Self.tokenKey)
             cachedToken = token
+            Redactor.register(token)
             hasToken = true
         }
         let url = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -473,7 +502,7 @@ public final class MailboxStore: ObservableObject {
         connection = .notConfigured
     }
 
-    /// The token, for the app's redaction lists (`nil` without one).
+    /// The token (`nil` without one). It's already in `Redactor`'s registered secrets once read or saved.
     public var tokenForRedaction: String? { cachedToken }
 
     // MARK: Private
@@ -488,6 +517,9 @@ public final class MailboxStore: ObservableObject {
 
     private func resetState() {
         generation += 1
+        // A query of the old server/token in flight isn't joined by the next refresh.
+        refreshing = nil
+        failedAutoTurns = [:]
         charlas = []
         me = nil
         details = [:]
@@ -507,6 +539,8 @@ public final class MailboxStore: ObservableObject {
         guard hasToken else { return nil }
         do {
             cachedToken = Self.nonBlank(try secrets.read(Self.tokenKey))
+            // In the app's secrets for the rest of the run (an old token stays: it can still be in an error in flight).
+            Redactor.register(cachedToken)
         } catch {
             AppLog.write("Buzón: couldn't read the token from the Keychain: \(error.localizedDescription)")
         }
@@ -540,8 +574,29 @@ public final class MailboxStore: ObservableObject {
         await refresh()
     }
 
+    private func beginRun(_ key: String, token: UUID) {
+        runTokens[key] = token
+        runningKeys.insert(key)
+    }
+
+    /// Frees `key` if `token` still holds it; false if a newer run (or `cancelRuns`) took over.
+    private func endRun(_ key: String, token: UUID) -> Bool {
+        guard runTokens[key] == token else { return false }
+        runTokens[key] = nil
+        runningKeys.remove(key)
+        return true
+    }
+
+    private func clearAutoFailure(_ charlaID: String) {
+        failedAutoTurns[charlaID] = nil
+        autoAttempted[charlaID] = nil
+    }
+
+    /// An auto run whose charla moved on before it posted (another turn, paused, closed, my auto off): not a failure.
+    private struct AutoRunNoLongerNeeded: Error {}
+
     private func enqueueRun(charlaID: String, title: String, mode: MailboxResponderMode, instruction: String?) -> Bool {
-        guard !scheduler.isActive(charlaID), let me, let api = currentAPI() else { return false }
+        guard !scheduler.isActive(charlaID), runTokens[charlaID] == nil, let me, let api = currentAPI() else { return false }
         let responder: any MailboxResponding
         switch self.responder(cachedToken) {
         case .success(let value): responder = value
@@ -550,48 +605,76 @@ public final class MailboxStore: ObservableObject {
             return false
         }
         let folder = Self.folderURL(contextFolder(for: charlaID))
+        // The turn an auto run answers: if the charla moved past it while the run waited, it doesn't run.
+        let triggerKey = mode == .auto ? autoAttempted[charlaID] : nil
         let outcome = JobOutcomeSlot<Result<(CharlaDetail, MailboxResponderOutcome), Error>>()
+        let token = UUID()
         let accepted = scheduler.enqueue(charlaID, activity: .mailbox(title), onStart: {}, work: {
             do {
                 let detail = try await api.charla(id: charlaID)
+                if mode == .auto, !detail.summary.wantsAutoReply || detail.summary.turnKey != triggerKey {
+                    outcome.value = .failure(AutoRunNoLongerNeeded())
+                    return
+                }
                 let request = MailboxResponderRequest(detail: detail, me: me, mode: mode, instruction: instruction, contextFolder: folder)
                 outcome.value = .success((detail, try await responder.respond(request, api: api)))
             } catch {
                 outcome.value = .failure(error)
             }
         }, onComplete: { [weak self] _ in
-            self?.finishRun(charlaID, mode: mode, outcome.value)
+            guard let self, self.endRun(charlaID, token: token) else { return }
+            self.finishRun(charlaID, mode: mode, triggerKey: triggerKey, outcome.value)
         }, onCancelledEnd: { [weak self] _ in
-            self?.runningKeys.remove(charlaID)
+            _ = self?.endRun(charlaID, token: token)
         })
         if accepted {
-            runningKeys.insert(charlaID)
+            beginRun(charlaID, token: token)
             runNotes[charlaID] = nil
         }
         return accepted
     }
 
-    private func finishRun(_ charlaID: String, mode: MailboxResponderMode,
+    /// An auto run that failed: noted on the charla, and counted in the badge (notified once) while it's on that turn.
+    private func noteAutoFailure(_ charlaID: String, triggerKey: String?, note: String) {
+        runNotes[charlaID] = note
+        if let triggerKey {
+            failedAutoTurns[charlaID] = triggerKey
+            if seeded { planNotifications() }
+        }
+    }
+
+    private func finishRun(_ charlaID: String, mode: MailboxResponderMode, triggerKey: String?,
                            _ result: Result<(CharlaDetail, MailboxResponderOutcome), Error>?) {
-        runningKeys.remove(charlaID)
         switch result {
         case .success((let detail, .draft(let draft)))?:
             store(detail)
             drafts[charlaID] = draft
         case .success((_, .posted))?:
             Task { await reload(charlaID) }
+        case .failure(is AutoRunNoLongerNeeded)?:
+            AppLog.write("Buzón: skipped the automatic turn for \(charlaID): the charla moved on")
+            // The list may already show the new turn: it gets its own run.
+            triggerAutoReplies()
         case .failure(let deferred as MailboxPostDeferred)? where mode == .auto:
-            repost(deferred.turno, charlaID: charlaID, turnKey: autoAttempted[charlaID])
+            repost(deferred.turno, charlaID: charlaID, turnKey: triggerKey)
         case .failure(let error)?:
             if error is CancellationError { return }
             let message = redact(error.localizedDescription)
-            if let mailbox = error as? MailboxError, mailbox.isAutoRejection {
-                // A 409 isn't retried: it's logged and shown on the charla.
-                runNotes[charlaID] = "No se publicó: \(message)"
-                AppLog.write("Buzón: the server refused the automatic turn in \(charlaID): \(mailbox.code.rawValue)")
+            if let mailbox = error as? MailboxError, mailbox.isStaleTurn {
+                // The charla moved past the turn Claude answered: dropped quietly.
+                AppLog.write("Buzón: the server dropped the automatic turn in \(charlaID): \(mailbox.code.rawValue)")
                 Task { await reload(charlaID) }
+            } else if let mailbox = error as? MailboxError, mailbox.isAutoRejection, mode == .auto {
+                // A 409 isn't retried: it's logged and shown on the charla.
+                AppLog.write("Buzón: the server refused the automatic turn in \(charlaID): \(mailbox.code.rawValue)")
+                noteAutoFailure(charlaID, triggerKey: triggerKey, note: "No se publicó: \(message)")
+                Task { await reload(charlaID) }
+            } else if mode == .auto {
+                AppLog.write("Buzón: the auto run in \(charlaID) failed: \(message)")
+                noteAutoFailure(charlaID, triggerKey: triggerKey, note: Self.autoFailedText + " (\(message))")
+                if let mailbox = error as? MailboxError { handle(mailbox, during: "responder") }
             } else {
-                runNotes[charlaID] = mode == .auto ? Self.autoFailedText + " (\(message))" : message
+                runNotes[charlaID] = message
                 AppLog.write("Buzón: the \(mode.rawValue) run in \(charlaID) failed: \(message)")
                 if let mailbox = error as? MailboxError { handle(mailbox, during: "responder") }
             }
@@ -600,46 +683,54 @@ public final class MailboxStore: ObservableObject {
         }
     }
 
-    /// After a `too_soon`: waits and posts the same turn again, while the charla is still on the turn it answered,
-    /// still my turn with my auto on and not paused; otherwise the turn is dropped. Other 409s are never retried.
+    /// After a `too_soon`: waits and posts the same turn again (with its `after_turno_id`), while the charla is still
+    /// on the turn it answered, still my turn with my auto on and not paused; otherwise the turn is dropped. Other
+    /// 409s are never retried.
     private func repost(_ turno: MailboxNewTurno, charlaID: String, turnKey: String?) {
         let generation = self.generation
         let sleep = self.sleep
-        runningKeys.insert(charlaID)
+        let token = UUID()
+        beginRun(charlaID, token: token)
         Task { [weak self] in
             var lastError = MailboxError(code: .tooSoon, status: 409)
             for _ in 0..<Self.maxReposts {
                 do { try await sleep(Self.tooSoonWait) } catch {
-                    self?.runningKeys.remove(charlaID)
+                    _ = self?.endRun(charlaID, token: token)
                     return
                 }
-                guard let self, generation == self.generation else { return }
+                guard let self, generation == self.generation, self.runTokens[charlaID] == token else { return }
                 await self.refresh()
-                guard generation == self.generation, let api = self.currentAPI(),
+                guard generation == self.generation, self.runTokens[charlaID] == token, let api = self.currentAPI(),
                       let charla = self.charlas.first(where: { $0.id == charlaID }),
                       charla.turnKey == turnKey, charla.wantsAutoReply else {
-                    self.runningKeys.remove(charlaID)
+                    _ = self.endRun(charlaID, token: token)
                     AppLog.write("Buzón: dropped the automatic turn for \(charlaID): the charla changed while waiting")
+                    // A new turn may want its own auto run now that the charla is free.
+                    if generation == self.generation { self.triggerAutoReplies() }
                     return
                 }
                 do {
                     _ = try await api.postTurno(turno, charlaID: charlaID)
-                    self.runningKeys.remove(charlaID)
+                    _ = self.endRun(charlaID, token: token)
                     self.runNotes[charlaID] = nil
                     await self.reload(charlaID)
                     return
                 } catch let error as MailboxError where error.code == .tooSoon {
                     lastError = error
+                } catch let error as MailboxError where error.isStaleTurn {
+                    _ = self.endRun(charlaID, token: token)
+                    AppLog.write("Buzón: the server dropped the automatic turn in \(charlaID): \(error.code.rawValue)")
+                    return
                 } catch {
-                    self.runningKeys.remove(charlaID)
-                    self.runNotes[charlaID] = "No se publicó: \(self.redact(error.localizedDescription))"
+                    _ = self.endRun(charlaID, token: token)
+                    self.noteAutoFailure(charlaID, triggerKey: turnKey,
+                                         note: "No se publicó: \(self.redact(error.localizedDescription))")
                     self.handle(error, during: "repost")
                     return
                 }
             }
-            guard let self else { return }
-            self.runningKeys.remove(charlaID)
-            self.runNotes[charlaID] = "No se publicó: \(self.redact(lastError.localizedDescription))"
+            guard let self, self.endRun(charlaID, token: token) else { return }
+            self.noteAutoFailure(charlaID, triggerKey: turnKey, note: "No se publicó: \(self.redact(lastError.localizedDescription))")
         }
     }
 

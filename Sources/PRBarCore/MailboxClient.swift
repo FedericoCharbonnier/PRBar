@@ -12,6 +12,10 @@ public struct MailboxErrorCode: RawRepresentable, Hashable, Sendable, CustomStri
     public static let limit = MailboxErrorCode(rawValue: "limit")
     public static let tooSoon = MailboxErrorCode(rawValue: "too_soon")
     public static let closed = MailboxErrorCode(rawValue: "closed")
+    /// 409 to an automatic turn sent with `after_turno_id`: it's no longer my turn, or the charla moved past that turn.
+    /// Dropped quietly (logged only).
+    public static let notYourTurn = MailboxErrorCode(rawValue: "not_your_turn")
+    public static let stale = MailboxErrorCode(rawValue: "stale")
     // 403, 404, 400, 401.
     public static let forbidden = MailboxErrorCode(rawValue: "forbidden")
     public static let notFound = MailboxErrorCode(rawValue: "not_found")
@@ -39,6 +43,9 @@ public struct MailboxError: Error, Hashable, Sendable, LocalizedError {
     }
 
     /// Rejected by the server's auto rules (a 409 to `auto: true`): never retried.
+    /// The automatic turn answered something that's no longer current (`not_your_turn`, `stale`): dropped quietly.
+    public var isStaleTurn: Bool { code == .notYourTurn || code == .stale }
+
     public var isAutoRejection: Bool {
         status == 409 || [.autoDisabled, .paused, .limit, .tooSoon, .closed].contains(code)
     }
@@ -46,6 +53,7 @@ public struct MailboxError: Error, Hashable, Sendable, LocalizedError {
     /// The server's message (already in Spanish) when there is one; otherwise a Spanish text per code.
     public var errorDescription: String? {
         if status != nil, !message.isEmpty, code != .network { return message }
+        if code == .notYourTurn || code == .stale { return "La charla avanzó: el turno automático ya no corresponde." }
         switch code {
         case .unauthorized: return "El buzón rechazó el token. Revisalo en Settings › Buzón."
         case .network: return message.isEmpty ? "Sin conexión con el buzón." : "Sin conexión con el buzón (\(message))."
@@ -200,6 +208,8 @@ public struct MailboxClient: MailboxAPI {
         }
         let inner = (try? JSONDecoder().decode(Envelope.self, from: body))?.error
         let message = inner?.message ?? ""
+        // A 5xx is the server failing, whatever its body: it counts towards the backoff.
+        if status >= 500 { return MailboxError(code: .network, status: status, message: message.isEmpty ? "HTTP \(status)" : message) }
         if let code = inner?.code, !code.isEmpty {
             return MailboxError(code: code == "validation" ? .invalid : MailboxErrorCode(rawValue: code), status: status,
                                 message: message)

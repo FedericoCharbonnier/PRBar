@@ -226,6 +226,25 @@ enum MailboxClientTests {
             try expectEqual((error as? MailboxError)?.code, .network)
             try expectEqual((error as? MailboxError)?.status, nil)
         },
+        TestCase("mailbox client: after_turno_id, not_your_turn, stale y 5xx con cuerpo") {
+            let transport = FakeTransport([(200, [:], #"{"turno_id":3,"paused_reason":null}"#)])
+            var turno = MailboxNewTurno.message("Hola", auto: true)
+            turno.afterTurnoID = 12
+            _ = try await client(transport).postTurno(turno, charlaID: "c-1")
+            try expectEqual(try json(transport.requests[0])["after_turno_id"] as? Int, 12)
+            let manual = FakeTransport([(200, [:], #"{"turno_id":4,"paused_reason":null}"#)])
+            _ = try await client(manual).postTurno(.message("x"), charlaID: "c-1")
+            try expect(try json(manual.requests[0])["after_turno_id"] == nil)
+            for (code, expected) in [("not_your_turn", MailboxErrorCode.notYourTurn), ("stale", .stale)] {
+                let body = #"{"error":{"code":"\#(code)","message":"m"}}"#
+                let error = try await expectThrows { _ = try await client(FakeTransport([(409, [:], body)])).postTurno(turno, charlaID: "c-1") }
+                try expectEqual((error as? MailboxError)?.code, expected)
+                try expect((error as? MailboxError)?.isStaleTurn == true)
+            }
+            let body = #"{"error":{"code":"internal","message":"boom"}}"#
+            let error = try await expectThrows { _ = try await client(FakeTransport([(503, [:], body)])).charlas() }
+            try expectEqual((error as? MailboxError)?.code, .network)
+        },
         TestCase("mailbox client: una respuesta que no es de la API es network") {
             let error = try await expectThrows { _ = try await client(FakeTransport([(200, [:], "<html>")])).charlas() }
             try expectEqual((error as? MailboxError)?.code, .network)

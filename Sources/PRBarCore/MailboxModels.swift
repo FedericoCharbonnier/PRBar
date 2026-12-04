@@ -513,6 +513,9 @@ public struct MailboxNewTurno: Hashable, Encodable, Sendable {
     public var generalNotes: String?
     public var text: String?
     public var proposesClose: Bool?
+    /// The last turn the writer saw (`after_turno_id`): the server refuses an automatic turn (409 `not_your_turn` /
+    /// `stale`) if the charla moved on. Sent on every automatic post.
+    public var afterTurnoID: Int?
 
     public init(kind: Kind, auto: Bool, unsure: Bool = false, answers: [MailboxAnswer]? = nil, generalNotes: String? = nil,
                 text: String? = nil, proposesClose: Bool? = nil) {
@@ -541,10 +544,12 @@ public struct MailboxNewTurno: Hashable, Encodable, Sendable {
         case kind, auto, unsure, answers, text
         case generalNotes = "general_notes"
         case proposesClose = "proposes_close"
+        case afterTurnoID = "after_turno_id"
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(afterTurnoID, forKey: .afterTurnoID)
         try c.encode(kind, forKey: .kind)
         try c.encode(auto, forKey: .auto)
         try c.encode(unsure, forKey: .unsure)
