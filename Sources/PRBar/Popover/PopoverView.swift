@@ -16,8 +16,16 @@ struct PopoverView: View {
     /// Everything but the PR list (header, tabs, footer), measured: the list gets what's left.
     @State private var totalHeight: CGFloat = 0
     @State private var listHeight: CGFloat = 0
+    /// The Buzón's screens on top of the PR list (spec PRBar Buzón "UI").
+    @StateObject private var mailboxNav = MailboxNavigation()
 
     var body: some View {
+        MailboxHost(mailbox: model.mailbox, nav: mailboxNav, openSettings: model.openSettings) { prs }
+            // ↑/↓ and Return pick PRs only while the PR list shows.
+            .onChange(of: mailboxNav.current == nil) { _, showsPRs in rows.setRows(showsPRs ? visibleRowIDs : []) }
+    }
+
+    private var prs: some View {
         VStack(spacing: 0) {
             header
             if showsTabs {
@@ -72,6 +80,7 @@ struct PopoverView: View {
                 }
             }
             Spacer(minLength: 0)
+            MailboxHeaderButton(mailbox: model.mailbox) { mailboxNav.open(.charlas) }
             IconButton(systemImage: "macwindow", help: "Open PRBar window (⌘0)", size: 13) { model.openMainWindow() }
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 let limitedUntil = rateLimitedUntil(at: context.date)

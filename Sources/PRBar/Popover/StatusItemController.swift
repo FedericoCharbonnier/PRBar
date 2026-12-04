@@ -279,7 +279,8 @@ final class StatusItemController: NSObject, NSWindowDelegate {
         var current = window
         while let candidate = current {
             if candidate === panel { return true }
-            current = candidate.parent
+            // A sheet on the panel (the Buzón's folder chooser) belongs to it too.
+            current = candidate.parent ?? candidate.sheetParent
         }
         return false
     }

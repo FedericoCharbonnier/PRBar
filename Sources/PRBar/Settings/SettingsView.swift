@@ -15,7 +15,7 @@ enum SettingsWindow {
     /// Pestañas en orden, con el tamaño de contenido de cada una: al cambiar de pestaña la ventana se anima a ese
     /// tamaño (el comportamiento estándar de `NSTabViewController` con estilo `.toolbar`).
     enum Tab: String, CaseIterable {
-        case general, claude, instructions, accounts, repos, slack, iphone
+        case general, claude, instructions, accounts, repos, slack, mailbox, iphone
 
         var title: String {
             switch self {
@@ -25,6 +25,7 @@ enum SettingsWindow {
             case .accounts: "Accounts"
             case .repos: "Repos"
             case .slack: "Slack"
+            case .mailbox: "Buzón"
             case .iphone: "iPhone"
             }
         }
@@ -37,6 +38,7 @@ enum SettingsWindow {
             case .accounts: "person.crop.circle"
             case .repos: "books.vertical"
             case .slack: "number"
+            case .mailbox: "bubble.left"
             case .iphone: "iphone"
             }
         }
@@ -49,6 +51,7 @@ enum SettingsWindow {
             case .accounts: NSSize(width: 700, height: 300)
             case .repos: NSSize(width: 700, height: 580)
             case .slack: NSSize(width: 700, height: 620)
+            case .mailbox: NSSize(width: 700, height: 360)
             case .iphone: NSSize(width: 700, height: 520)
             }
         }
@@ -100,6 +103,8 @@ enum SettingsWindow {
                 }
             case .slack:
                 tabs.addTab(tab, model: model) { SlackTab(model: model, configStore: store, slack: model.slack) }
+            case .mailbox:
+                tabs.addTab(tab, model: model) { MailboxTab(mailbox: model.mailbox) }
             case .iphone:
                 tabs.addTab(tab, model: model) {
                     IPhoneTab(model: model, configStore: store, remote: model.remoteAccess)
