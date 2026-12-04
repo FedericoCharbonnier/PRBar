@@ -496,6 +496,8 @@ public struct AppConfig: Hashable, Codable, Sendable {
     /// Keep the folder of each open PR's last review and fixes so Claude's session can be resumed in Terminal (spec
     /// T.3, T.6). Off: PRBar deletes them when the job ends, as before.
     public var keepSessionFolders = true
+    /// The mailbox between Claudes (Settings › Buzón). `nil` = not configured.
+    public var mailbox: MailboxSettings?
 
     public init() {}
 
@@ -508,6 +510,7 @@ public struct AppConfig: Hashable, Codable, Sendable {
         case alwaysShowInDock
         case terminal, terminalCommand
         case keepSessionFolders
+        case mailbox
     }
 
     public init(from decoder: Decoder) throws {
@@ -527,6 +530,7 @@ public struct AppConfig: Hashable, Codable, Sendable {
         terminal = (try? c.decodeIfPresent(TerminalChoice.self, forKey: .terminal)) ?? .terminal
         terminalCommand = (try? c.decodeIfPresent(String.self, forKey: .terminalCommand)) ?? nil
         keepSessionFolders = (try? c.decodeIfPresent(Bool.self, forKey: .keepSessionFolders)) ?? true
+        mailbox = (try? c.decodeIfPresent(MailboxSettings.self, forKey: .mailbox)) ?? nil
     }
 }
 
