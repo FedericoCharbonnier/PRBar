@@ -102,6 +102,14 @@ shows the help of `review start`, the group’s default subcommand).
 | `prbar slack emoji eyes\|comment\|approved <name>`, `prbar slack search-days <7–90>` | Reactions |
 | `prbar slack template list\|show\|set\|reset <new-pr\|update\|round\|merged> [text\|--editor]` | Templates (`myPR.merged` is an alias of `merged`) |
 | `prbar slack test [--yes]` | Test message to your DM |
+| `prbar mailbox show\|check` | The Buzón: server, who you’re connected as, the connection and how many charlas wait for you (never the token) / test the connection (`GET /api/me`) |
+| `prbar mailbox url <URL>`, `prbar mailbox token [--stdin]` | Connection (Settings › Buzón; see “Buzón token”) |
+| `prbar mailbox clear [--yes]` | Delete the URL, the token and the context folders (asks in a terminal; without one it needs `--yes`) |
+| `prbar mailbox list [--waiting\|--closed]` | Your charlas, like the popover’s list (open ones by default; `--waiting`: those waiting for you, the icon’s count), with their status. Queries the Buzón first; offline it fails instead of showing an old list |
+| `prbar mailbox open <id>` | Show a charla in the popover |
+| `prbar mailbox auto <id> on\|off [--max N] [--pause objection,close,unsure\|none]` | Your Claude’s auto-reply in a charla (Auto-respuesta): `--max` 1–20 automatic turns, `--pause` sets exactly the listed pauses; what you don’t pass stays as it is |
+| `prbar mailbox resume <id>` | Resume a paused charla |
+| `prbar mailbox folder <id> <path>\|--clear` | The local folder your Claude may read in that charla (only on this Mac) |
 | `prbar remote [status]` | iPhone access: on or off, the relay, the connection, paired iPhones, keep awake, mailbox and the phone web app's address |
 | `prbar remote enable [--relay HOST] [--enroll-token-stdin]` | Allow iPhone remote control (default relay `prbar.fcharbonnier.duckdns.org`). The first time it asks for the relay’s enrollment token without echo (or reads it from stdin) and never stores it; enabling the same relay again doesn’t need it |
 | `prbar remote disable` | Turn it off (paired iPhones stay paired) |
@@ -179,9 +187,10 @@ In a terminal (stdin and stdout are a TTY, no `--json`): colored tables (`NO_COL
   fails with the reason (exit 6); `--preview` still prints its summary with “Can’t merge yet: …” (`problem` in
   `--json`) and exits 6.
 - `repo remove`, `slack token clear`: a confirmation (only in a terminal).
+- `mailbox clear`: a confirmation; without a terminal it needs `--yes`.
 
 Without a terminal (a script, a pipe, `--json`) `prbar` never asks. Commands that post, push or approve
-(`review publish`, `respond push`, `ci push`, `respond reply-only`, `merge`, `slack test`, `update`) **need `--yes`**; without it they exit with 4.
+(`review publish`, `respond push`, `ci push`, `respond reply-only`, `merge`, `slack test`, `update`) and `mailbox clear` **need `--yes`**; without it they exit with 4.
 
 `--wait` prints progress to stderr. Ctrl-C cancels the job in the app too and exits with 130.
 
@@ -213,7 +222,7 @@ also has `mode` (`feedback`, `ciFix` or `conflicts`), `ciChecks` and `pushBlocke
 | 2 | Invalid usage |
 | 3 | PRBar isn’t available (not running and couldn’t start, or an incompatible version) |
 | 4 | Confirmation required (`--yes`) |
-| 5 | Not found (PR, repo, account, finding, record, session, runner) |
+| 5 | Not found (PR, repo, account, finding, record, session, runner, charla) |
 | 6 | Invalid state (e.g. posting without a ready review) |
 | 10 | `prbar update --check`: there’s a new version |
 | 130 | Canceled (Ctrl-C, or you said no) |
@@ -226,7 +235,7 @@ to you before sending anything; there’s no network. A second PRBar doesn’t t
 handshake with the protocol version (7 since `prbar remote`): if `prbar` and the app don’t match, you get
 “prbar X can’t talk to PRBar Y — run `prbar update` or reinstall”. Tokens never travel from the app to the CLI;
 `prbar slack token set` sends the token you type to the app (never on the command line: it asks without echo or reads
-`--stdin`). The relay’s enrollment token (`prbar remote enable`) travels the same way and the app doesn’t keep it. iPhone access
+`--stdin`); `prbar mailbox token` does the same with the Buzón’s token. The relay’s enrollment token (`prbar remote enable`) travels the same way and the app doesn’t keep it. iPhone access
 is described in [iphone.md](iphone.md).
 
 ## Environment
@@ -243,3 +252,18 @@ is described in [iphone.md](iphone.md).
 At api.slack.com/apps → Create New App → From scratch → OAuth & Permissions → User Token Scopes: `chat:write`,
 `reactions:write`, `channels:history`, `groups:history`, `channels:read`, `groups:read` → Install to Workspace → copy
 the User OAuth Token (`xoxp-…`) → `prbar slack token set`.
+
+## Buzón token
+
+With your Buzón token (the server knows you by it):
+
+```sh
+prbar mailbox url https://buzon.fcharbonnier.duckdns.org   # the default server; only if yours is another
+prbar mailbox token                                        # asks without echo; or: … | prbar mailbox token --stdin
+```
+
+The token goes to the Keychain (`mailbox.token`), never to the config, the logs or `prbar`’s output; PRBar tests it and
+prints “Connected as <name>.” If the Buzón later rejects it, `prbar mailbox show` says “token rejected” and the
+commands that talk to the Buzón exit with 6 until you save a new one. `prbar mailbox` doesn’t write in charlas: drafts,
+turns and new charlas are done with Claude and the Buzón’s MCP. Without a configured Buzón (`not set up`) they exit with
+6 too. See [the spec](superpowers/specs/2026-12-04-prbar-buzon-cli-design.md) for every exit code.
