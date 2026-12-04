@@ -114,6 +114,7 @@ private final class SnapshotSession {
         try await mergeTabs()
         try await history()
         try await settings()
+        try await mailbox()
         try await notification()
         try await updateSheet()
         try await fixCITab()
@@ -247,6 +248,67 @@ private final class SnapshotSession {
         for appearance in options.appearances {
             let content = PopoverView(model: model, prStore: model.prStore, configStore: model.configStore, slack: model.slack,
                                       tabs: model.popoverTab, rows: model.popoverRows)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                )
+            let controller = NSHostingController(rootView: content.environment(\.controlActiveState, .key))
+            let window = SnapshotRenderer.makeWindow(
+                controller: controller, size: NSSize(width: Theme.popoverWidth, height: 400), style: [.borderless],
+                title: "PRBar", appearance: SnapshotRenderer.appearance(appearance), transparent: true
+            )
+            await SnapshotRenderer.settle(window)
+            window.setContentSize(controller.view.fittingSize)
+            await SnapshotRenderer.settle(window, seconds: 0.3)
+            try write(SnapshotRenderer.capture(window, includeFrame: false), name, appearance)
+        }
+    }
+
+    /// The Buzón's screens in the popover (spec PRBar Buzón "UI"), on a store with fictional charlas
+    /// (`SnapshotMailbox`): the list, a charla with auto on, its auto settings, a draft over a charla, and Nueva charla
+    /// before and after "Armar propuesta".
+    private func mailbox() async throws {
+        let dir = scratch.appendingPathComponent("mailbox", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let store = try await SnapshotMailbox.makeStore(directory: dir, now: fixtures.date())
+        let nav = MailboxNavigation()
+        nav.open(.charlas)
+        try await mailboxScreen("mailbox-charlas", store: store, nav: nav)
+        nav.open(.charla(SnapshotMailbox.autoCharla))
+        try await mailboxScreen("mailbox-charla", store: store, nav: nav)
+        nav.open(.auto(SnapshotMailbox.autoCharla))
+        try await mailboxScreen("mailbox-auto", store: store, nav: nav)
+
+        nav.show(charla: SnapshotMailbox.replyCharla)
+        store.draft(for: SnapshotMailbox.replyCharla, instruction: nil)
+        try await waitUntil("the mailbox draft") { store.drafts[SnapshotMailbox.replyCharla] != nil }
+        try await mailboxScreen("mailbox-draft", store: store, nav: nav)
+        store.discardDraft(for: SnapshotMailbox.replyCharla)
+
+        nav.reset()
+        nav.open(.charlas)
+        nav.open(.nuevaCharla)
+        var prefill = NuevaCharlaView.Prefill(
+            users: [SnapshotMailbox.other, "lee", "kai"], selected: [SnapshotMailbox.other],
+            title: "Migrar el cron de reportes a una cola",
+            request: "El cron de las 3 AM se pisa con el backup. Quiero pasarlo a BullMQ; dudo del feature flag y de los reintentos.",
+            folder: "/Users/sam/Code/reports", requested: false)
+        NuevaCharlaView.prefill = prefill
+        defer { NuevaCharlaView.prefill = nil }
+        try await mailboxScreen("mailbox-new", store: store, nav: nav)
+        store.draftProposal(to: [SnapshotMailbox.other], title: prefill.title, request: prefill.request, contextFolder: nil)
+        try await waitUntil("the mailbox proposal") { store.proposalDraft != nil }
+        prefill.requested = true
+        NuevaCharlaView.prefill = prefill
+        try await mailboxScreen("mailbox-new-preview", store: store, nav: nav)
+    }
+
+    /// One Buzón screen in the popover's frame.
+    private func mailboxScreen(_ name: String, store: MailboxStore, nav: MailboxNavigation) async throws {
+        for appearance in options.appearances {
+            let content = MailboxHost(mailbox: store, nav: nav, openSettings: {}) { EmptyView() }
                 .background(Color(nsColor: .windowBackgroundColor))
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.popover, style: .continuous))
                 .overlay(

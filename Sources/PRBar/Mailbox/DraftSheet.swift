@@ -1,7 +1,8 @@
 import PRBarCore
 import SwiftUI
 
-/// The draft my Claude wrote (spec PRBar "UI" 4), over the charla: an answer per open question (stance and comment)
+/// The draft my Claude wrote (spec PRBar "UI" 4), in place of the charla's turns (a sheet doesn't fit the popover's
+/// panel): an answer per open question (stance and comment)
 /// or a free text, editable. Enviar posts it as a manual turn (`auto: false`); Descartar drops it.
 struct DraftSheet: View {
     @ObservedObject var mailbox: MailboxStore
@@ -23,57 +24,49 @@ struct DraftSheet: View {
     private var questions: [String] { detail.proposal?.openQuestions ?? [] }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            Color.black.opacity(0.18)
-                .contentShape(Rectangle())
-                .accessibilityHidden(true)
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles").foregroundStyle(Theme.violet).accessibilityHidden(true)
-                    Text("Borrador de tu Claude").font(.headline).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    if draft.unsure {
-                        MailboxTag(text: "NO ESTÁ SEGURO", tone: .orange)
-                            .help("Tu Claude marcó que no está seguro: revisalo antes de enviar.")
-                    }
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "sparkles").foregroundStyle(Theme.violet).accessibilityHidden(true)
+                Text("Borrador de tu Claude").font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if draft.unsure {
+                    MailboxTag(text: "NO ESTÁ SEGURO", tone: .orange)
+                        .help("Tu Claude marcó que no está seguro: revisalo antes de enviar.")
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 10)
-                .padding(.bottom, 8)
-                Divider()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        switch draft.kind {
-                        case .reply: replyFields
-                        case .message: messageFields
-                        }
-                        if let error { MailboxNotice(text: error, isError: true) }
-                    }
-                    .padding(12)
-                }
-                .frame(maxHeight: max(maxHeight - 40, 200))
-                .fixedSize(horizontal: false, vertical: true)
-                Divider()
-                HStack {
-                    Text("Se publica como confirmado por vos.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Descartar") { mailbox.discardDraft(for: detail.id) }
-                        .keyboardShortcut(.cancelAction)
-                        .disabled(sending)
-                    Button("Enviar") { send() }
-                        .buttonStyle(.borderedProminent)
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(sending || !canSend)
-                }
-                .controlSize(.small)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
             }
-            .background(Color(nsColor: .windowBackgroundColor))
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: Theme.Radius.popover, topTrailingRadius: Theme.Radius.popover))
-            .shadow(color: .black.opacity(0.2), radius: 10, y: -2)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Theme.tint(Theme.violet).opacity(0.5))
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    switch draft.kind {
+                    case .reply: replyFields
+                    case .message: messageFields
+                    }
+                    if let error { MailboxNotice(text: error, isError: true) }
+                }
+                .padding(12)
+            }
+            .frame(maxHeight: maxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            Divider()
+            HStack {
+                Text("Se publica como confirmado por vos.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Button("Descartar") { mailbox.discardDraft(for: detail.id) }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(sending)
+                Button("Enviar") { send() }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(sending || !canSend)
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Borrador de tu Claude")

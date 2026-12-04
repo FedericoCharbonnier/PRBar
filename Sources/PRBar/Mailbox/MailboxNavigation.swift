@@ -263,23 +263,32 @@ struct MailboxFolderRow: View {
     @Binding var path: String?
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
-            if let path {
-                Text((path as NSString).abbreviatingWithTildeInPath)
-                    .font(.system(size: 12, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(path)
-                Text("solo lectura").font(.caption).foregroundStyle(.secondary).fixedSize()
-            } else {
-                Text("Sin carpeta: tu Claude solo ve la charla.").font(.system(size: 12)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "folder").foregroundStyle(.secondary).accessibilityHidden(true)
+                if let path {
+                    Text((path as NSString).abbreviatingWithTildeInPath)
+                        .font(.system(size: 12, design: .monospaced))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(path)
+                    Spacer(minLength: 4)
+                    Text("solo lectura").font(.caption).foregroundStyle(.secondary).fixedSize()
+                } else {
+                    Text("Sin carpeta: tu Claude solo ve la charla.").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
             }
-            Spacer(minLength: 4)
-            if path != nil {
-                Button("Quitar") { path = nil }.controlSize(.small)
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                if path != nil {
+                    Button("Quitar") { path = nil }
+                        .accessibilityLabel("Quitar la carpeta de contexto")
+                }
+                Button("Elegir…") { choose() }
+                    .accessibilityLabel("Elegir la carpeta de contexto")
             }
-            Button("Elegir…") { choose() }.controlSize(.small)
+            .controlSize(.small)
         }
     }
 

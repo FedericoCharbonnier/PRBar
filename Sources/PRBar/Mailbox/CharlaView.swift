@@ -2,8 +2,8 @@ import PRBarCore
 import SwiftUI
 
 /// One charla (spec PRBar "UI" 3): the proposal, the turns in order, "respondiendo…" while my Claude runs, the auto
-/// bar, "Pedir borrador" when it's my turn without auto, and the field to ask my Claude for a draft. The draft opens
-/// over it (`DraftSheet`).
+/// bar, "Pedir borrador" when it's my turn without auto, and the field to ask my Claude for a draft. The draft takes
+/// the place of the turns under the header (`DraftSheet`).
 struct CharlaView: View {
     @ObservedObject var mailbox: MailboxStore
     @ObservedObject var nav: MailboxNavigation
@@ -25,15 +25,15 @@ struct CharlaView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            content
-            if let summary, summary.isOpen, detail != nil {
-                bottomBars(summary)
-            }
-        }
-        .overlay {
             if let draft = mailbox.drafts[charlaID], let detail, let me {
+                // The draft takes the charla's place under its header until it's sent or discarded.
                 DraftSheet(mailbox: mailbox, detail: detail, me: me, draft: draft, maxHeight: maxHeight)
                     .id(draft)
+            } else {
+                content
+                if let summary, summary.isOpen, detail != nil {
+                    bottomBars(summary)
+                }
             }
         }
         .task(id: charlaID) { await mailbox.loadDetail(charlaID) }
@@ -179,16 +179,11 @@ struct CharlaView: View {
             if settings.pauseOnObjection { pauses.append("una objeción nueva") }
             if settings.pauseOnCloseProposal { pauses.append("una propuesta de cierre") }
             if settings.pauseOnUnsure { pauses.append("una duda de tu Claude") }
-            if !pauses.isEmpty { text += " Se pausa ante " + Self.joined(pauses) + "." }
+            // The first pause is enough here; Auto-respuesta lists them all.
+            if let first = pauses.first { text += " Se pausa ante " + first + "." }
         }
         if let reason = mailbox.responderUnavailableReason { text += " " + reason }
         return text
-    }
-
-    /// "a", "a o b", "a, b o c".
-    private static func joined(_ items: [String]) -> String {
-        guard items.count > 1 else { return items.first ?? "" }
-        return items.dropLast().joined(separator: ", ") + " o " + items.last!
     }
 
     private var draftBar: some View {
