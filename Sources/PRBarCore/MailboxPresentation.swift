@@ -17,15 +17,20 @@ public enum CharlaFilter: String, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    public func matches(_ charla: CharlaSummary) -> Bool {
+    /// `needsAttention`: the badge's condition (`MailboxStore.needsAttention`, which also counts a failed auto-reply);
+    /// without the store, `needsMe`.
+    public func matches(_ charla: CharlaSummary, needsAttention: (CharlaSummary) -> Bool = { $0.needsMe }) -> Bool {
         switch self {
         case .open: charla.isOpen
-        case .waitingOnMe: charla.needsMe
+        case .waitingOnMe: needsAttention(charla)
         case .closed: !charla.isOpen
         }
     }
 
-    public func apply(_ charlas: [CharlaSummary]) -> [CharlaSummary] { charlas.filter(matches) }
+    public func apply(_ charlas: [CharlaSummary],
+                      needsAttention: (CharlaSummary) -> Bool = { $0.needsMe }) -> [CharlaSummary] {
+        charlas.filter { matches($0, needsAttention: needsAttention) }
+    }
 }
 
 /// A charla's status chip in the list.
@@ -40,12 +45,16 @@ public enum CharlaChip: Hashable, Sendable {
     /// I answered; waiting for the others.
     case answered
     case closed
+    /// My auto-reply failed on the charla's current turn ("no pude responder, revisalo vos").
+    case autoFailed
 
     public enum Tone: Sendable { case orange, violet, green, secondary }
 
-    public init(_ charla: CharlaSummary) {
+    /// `autoFailed`: my auto-reply failed on the charla's current turn (`MailboxStore.failedAutoTurns`).
+    public init(_ charla: CharlaSummary, autoFailed: Bool = false) {
         switch charla.status {
         case .closed: self = .closed
+        case _ where autoFailed: self = .autoFailed
         case .paused: self = .paused(charla.pausedReason)
         case _ where charla.pausedReason != nil && charla.isOpen: self = .paused(charla.pausedReason)
         case _ where charla.myAuto.enabled: self = .auto(turn: charla.autoStreak, of: charla.myAuto.maxTurns)
@@ -62,13 +71,14 @@ public enum CharlaChip: Hashable, Sendable {
         case .paused(let reason): "Pausada: " + (reason?.text ?? "revisala")
         case .answered: "Respondida"
         case .closed: "Cerrada"
+        case .autoFailed: "No pude responder"
         }
     }
 
     /// Theme colors (spec "UI"): orange when it's my turn or it's paused, violet for auto, green when answered.
     public var tone: Tone {
         switch self {
-        case .reply, .confirm, .paused: .orange
+        case .reply, .confirm, .paused, .autoFailed: .orange
         case .auto: .violet
         case .answered: .green
         case .closed: .secondary
@@ -112,9 +122,10 @@ public enum MailboxNames {
     }
 
     /// The list's header subtitle: "4 charlas · 2 te esperan".
-    public static func listSubtitle(_ charlas: [CharlaSummary]) -> String {
+    /// `waiting`: how many wait for me (the badge); without it, those that `needsMe`.
+    public static func listSubtitle(_ charlas: [CharlaSummary], waiting: Int? = nil) -> String {
         let open = charlas.filter(\.isOpen).count
-        let waiting = charlas.filter(\.needsMe).count
+        let waiting = waiting ?? charlas.filter(\.needsMe).count
         let count = open == 1 ? "1 charla" : "\(open) charlas"
         return waiting == 0 ? count : "\(count) · \(waiting) te \(waiting == 1 ? "espera" : "esperan")"
     }

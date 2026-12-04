@@ -19,6 +19,13 @@ enum MailboxPresentationTests {
             try expectEqual(CharlaFilter.waitingOnMe.apply(list).map(\.id), ["a", "e"])
             try expectEqual(CharlaFilter.closed.apply(list).map(\.id), ["d"])
             try expectEqual(CharlaFilter.allCases.map(\.title), ["Abiertas", "Te esperan", "Cerradas"])
+            // With the store's condition (a failed auto-reply also waits for me).
+            try expectEqual(CharlaFilter.waitingOnMe.apply(list, needsAttention: { $0.needsMe || $0.id == "b" }).map(\.id),
+                            ["a", "b", "e"])
+            try expectEqual(MailboxNames.listSubtitle(list, waiting: 3), "4 charlas · 3 te esperan")
+            try expectEqual(CharlaChip(charla("b", status: .yourTurn, auto: true), autoFailed: true).text, "No pude responder")
+            try expect(CharlaChip(charla("b", status: .yourTurn, auto: true), autoFailed: true).tone == .orange)
+            try expectEqual(CharlaChip(charla("d", status: .closed), autoFailed: true), .closed)
         },
         TestCase("mailbox presentation: chip de estado por charla") {
             try expectEqual(CharlaChip(charla("a", status: .yourTurn, lastKind: .proposal)), .reply)

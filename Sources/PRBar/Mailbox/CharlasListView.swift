@@ -15,7 +15,8 @@ struct CharlasListView: View {
     var body: some View {
         VStack(spacing: 0) {
             MailboxScreenHeader(backHelp: "Volver a los PRs", title: "Buzón",
-                                subtitle: MailboxNames.listSubtitle(mailbox.charlas), back: nav.back) {
+                                subtitle: MailboxNames.listSubtitle(mailbox.charlas, waiting: mailbox.badgeCount),
+                                back: nav.back) {
                 Button {
                     nav.open(.nuevaCharla)
                 } label: {
@@ -39,7 +40,7 @@ struct CharlasListView: View {
     private var filterPicker: some View {
         Picker("Filtro", selection: $filter) {
             ForEach(CharlaFilter.allCases) { filter in
-                let count = filter.apply(mailbox.charlas).count
+                let count = filter.apply(mailbox.charlas, needsAttention: mailbox.needsAttention).count
                 Text("\(filter.title) \(count)")
                     .accessibilityLabel("\(filter.title), \(count)")
                     .tag(filter)
@@ -51,7 +52,7 @@ struct CharlasListView: View {
 
     @ViewBuilder
     private var content: some View {
-        let charlas = filter.apply(mailbox.charlas)
+        let charlas = filter.apply(mailbox.charlas, needsAttention: mailbox.needsAttention)
         if mailbox.charlas.isEmpty && mailbox.connection == .connecting {
             VStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -67,7 +68,8 @@ struct CharlasListView: View {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     ForEach(charlas) { charla in
-                        CharlaRow(charla: charla, me: mailbox.me, running: mailbox.isRunning(charla.id)) {
+                        CharlaRow(charla: charla, me: mailbox.me, running: mailbox.isRunning(charla.id),
+                                  autoFailed: mailbox.failedAutoTurns[charla.id] == charla.turnKey) {
                             nav.open(.charla(charla.id))
                         }
                     }
@@ -154,10 +156,12 @@ struct CharlaRow: View {
     let charla: CharlaSummary
     let me: String?
     let running: Bool
+    /// My auto-reply failed on the current turn: it waits for me too.
+    var autoFailed = false
     let open: () -> Void
 
     var body: some View {
-        let chip = CharlaChip(charla)
+        let chip = CharlaChip(charla, autoFailed: autoFailed)
         Button(action: open) {
             HStack(alignment: .top, spacing: 10) {
                 Circle()
