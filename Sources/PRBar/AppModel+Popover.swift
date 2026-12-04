@@ -16,6 +16,7 @@ extension AppModel {
     /// mientras se ve (spec I).
     func popoverVisibilityChanged(_ visible: Bool) {
         resources.setVisible("popover", visible)
+        if visible { mailbox.popoverOpened() }
     }
 
     /// Return on the row selected with the arrow keys: what clicking the row does (the PR in the main window).

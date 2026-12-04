@@ -101,6 +101,10 @@ extension AppModel {
             openUpdateWindow()
         case .url(let url):
             NSWorkspace.shared.open(url)
+        case .mailbox(let charlaID):
+            // The popover shows the charla (`MailboxStore.openRequest`, cleared by the popover).
+            mailbox.openRequest = charlaID
+            _ = showPopover?()
         case .destination(.pr(let prID, let tab)) where prStore.snapshot != nil && currentItem(prID) == nil:
             // El PR ya no está (se mergeó o cerró): Respond / Fix CI → su registro en History; Merge → GitHub; una
             // review lista → la pestaña igual (la review sigue en la cola). Sin snapshot todavía (la app recién abrió

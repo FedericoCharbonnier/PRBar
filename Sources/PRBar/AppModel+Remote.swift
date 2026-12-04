@@ -99,6 +99,8 @@ extension AppModel {
     }
 
     private func pushToPhones(_ planned: [PlannedNotification]) {
+        // The Buzón isn't on the iPhone (out of scope): its notifications stay on the Mac.
+        let planned = planned.filter { $0.kind != .mailbox }
         guard !planned.isEmpty, remoteSettings.enabled else { return }
         Task {
             let badge = try? await status().badgeCount

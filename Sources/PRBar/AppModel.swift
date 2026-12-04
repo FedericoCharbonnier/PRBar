@@ -57,6 +57,8 @@ struct AppModelServices {
     var remoteAccess: RemoteServiceEnvironment? = nil
     /// `nil`: `retained-worktrees.json` in Application Support (spec T.3).
     var retainedWorktrees: RetainedWorktreeStore? = nil
+    /// Where the Buzón's token lives. `nil`: in memory (the snapshot mode never touches the user's Keychain).
+    var mailboxSecrets: (any SecretStore)? = nil
 
     static func live(runner: SystemProcessRunner) -> AppModelServices {
         let accounts = AccountProvider(runner: runner, ghPath: nil)
@@ -80,6 +82,7 @@ struct AppModelServices {
             notifications: NotificationDelivery(), history: ReviewHistory(), respondHistory: RespondHistory(),
             claudeSkills: ClaudeSkills()
         )
+        services.mailboxSecrets = keychain
         services.remoteAccess = .live(macName: Host.current().localizedName ?? "Mac",
                                       appVersion: AppVersion.current())
         return services
@@ -116,6 +119,18 @@ final class AppModel: ObservableObject {
         promptBody: { [weak self] in self?.configStore.config.claude.chatPromptBody(.instructionsChat) }
     )
     private let updateTransport: any HTTPTransport
+    private let mailboxSecrets: any SecretStore
+    /// The Buzón between Claudes (spec "PRBar: Buzón entre Claudes"): the list, the badge, the notifications and the
+    /// responder. The popover's screens read it and call its methods. `lazy` so its closures can capture `self` (weakly).
+    private(set) lazy var mailbox = MailboxStore(
+        configStore: configStore, secrets: mailboxSecrets,
+        responder: { [weak self] token in
+            guard let self, let claude = self.tools.claude else { return .failure(PRBarError.toolNotFound("claude")) }
+            return .success(MailboxResponder.live(runner: self.runner, claudePath: claude,
+                                                  model: self.configStore.config.claude.effectiveChatModel, token: token))
+        },
+        notify: { [weak self] planned in self?.notifications?.deliver(planned) }
+    )
     /// Chat turns running at once across the app (spec B.4): at most 2, one per PR.
     let chatScheduler = JobScheduler<String>(maxConcurrent: ChatCoordinator.maxConcurrentChats)
     /// The chat backend. `lazy` like the queues, so it can capture `self` (weakly).
@@ -304,6 +319,7 @@ final class AppModel: ObservableObject {
         self.chatBackendOverride = services.chatBackend
         self.instructionsChatBackendOverride = services.instructionsChatBackend
         self.updateTransport = services.updateTransport
+        self.mailboxSecrets = services.mailboxSecrets ?? MemorySecretStore()
         self.popoverTab = PopoverTabState(store: services.popoverDefaults)
         self.prStore = PRStore(
             builder: SnapshotBuilder(api: services.api, tokens: services.accounts),
@@ -380,6 +396,8 @@ final class AppModel: ObservableObject {
         chatScheduler.cancelAll()
         for chat in runningChats { chat.stop() }
         instructionsChat.stop()
+        mailbox.stop()
+        mailbox.cancelRuns()
     }
 
     /// Modo de capturas: herramientas y cuentas como si ya se hubieran encontrado, sin correr `gh` ni buscar nada.
@@ -393,6 +411,8 @@ final class AppModel: ObservableObject {
 
     private func bootstrap() async {
         await resolveTools()
+        // After the tools: the auto-replies need `claude`.
+        mailbox.start()
         activateReviewReactionsAtLaunch()
         await reloadAccounts()
         notifications?.requestAuthorization()
