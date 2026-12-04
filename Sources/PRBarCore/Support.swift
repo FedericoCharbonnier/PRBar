@@ -186,6 +186,7 @@ public enum AppLog {
     }
 
     public static func write(_ message: String) {
+        let message = Redactor.redact(message, secrets: [])
         let now = Date()
         queue.sync {
             guard let file else { return }

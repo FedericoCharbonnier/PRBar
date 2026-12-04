@@ -429,10 +429,26 @@ public struct MainActorRelay<Value: Sendable>: Sendable {
 /// Tacha secretos (el token de la cuenta) de lo que se guarda o se muestra.
 public enum Redactor {
     public static let mask = "***"
+    /// Secrets the app knows for its whole life (the Buzón's token): every `redact` masks them too, and so does
+    /// `AppLog`. Only values of at least `minimumRegisteredLength` characters (a short one would mask normal text).
+    private static let registered = OSAllocatedUnfairLock(initialState: Set<String>())
+    public static let minimumRegisteredLength = 8
 
-    /// Reemplaza cada secreto no vacío por `***`.
+    public static func register(_ secret: String?) {
+        guard let secret = secret?.trimmingCharacters(in: .whitespacesAndNewlines), secret.count >= minimumRegisteredLength else { return }
+        registered.withLock { _ = $0.insert(secret) }
+    }
+
+    public static func unregister(_ secret: String?) {
+        guard let secret = secret?.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+        registered.withLock { _ = $0.remove(secret) }
+    }
+
+    public static var registeredSecrets: [String] { registered.withLock { Array($0) } }
+
+    /// Reemplaza cada secreto no vacío (y los registrados) por `***`.
     public static func redact(_ text: String, secrets: [String]) -> String {
-        secrets.reduce(text) { text, secret in
+        (secrets + registeredSecrets).reduce(text) { text, secret in
             secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? text : text.replacingOccurrences(of: secret, with: mask)
         }
