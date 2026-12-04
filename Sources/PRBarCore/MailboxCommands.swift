@@ -221,7 +221,7 @@ extension MailboxStore {
     }
 
     /// A store or server error → the command's failure, without the token.
-    func commandFailure(_ error: Error, charla id: String? = nil) -> CommandFailure {
+    public func commandFailure(_ error: Error, charla id: String? = nil) -> CommandFailure {
         if let failure = error as? CommandFailure { return failure }
         let secrets = [tokenForRedaction].compactMap { $0 }
         guard let mailbox = error as? MailboxError else {
