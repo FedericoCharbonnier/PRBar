@@ -403,6 +403,8 @@ export interface ReviewInfo {
   recommendedAction?: RecommendedAction;
   /** Spec LP.5: el paso actual mientras corre (opcional, sin subir la versión del protocolo). */
   activity?: JobActivity;
+  /** Spec HR.1: respuestas retenidas porque su fix no hizo commit. */
+  heldReplies?: number;
 }
 
 export interface PublishedReviewInfo {
@@ -429,6 +431,8 @@ export interface RespondItemInfo {
   reply: boolean;
   replyText: string;
   postedURL?: string;
+  /** Spec HR.1: por qué no se publicó (su fix no hizo commit); se publica desde la Mac. */
+  heldReason?: string;
 }
 
 export interface CommitDTO {
