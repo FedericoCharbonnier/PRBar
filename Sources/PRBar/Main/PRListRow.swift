@@ -48,6 +48,11 @@ struct PRListRow: View {
                         .font(.subheadline)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                } else if let reason = item.updateReason, reason.authorReplied {
+                    UpdateReasonLabel(reason: reason)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 } else if item.category == .readyToMerge {
                     MergeStatusLabel(availability: model.mergeOptions(item).availability)
                         .font(.subheadline)
@@ -128,6 +133,7 @@ struct PRListRow: View {
         if item.category == .myFeedback {
             parts.append(FeedbackLabel.text(for: ActionClassifier.newFeedback(pr, me: item.account)))
         }
+        if let reason = UpdateReasonLabel.text(for: item) { parts.append(reason) }
         if model.isConflictsCandidate(item) { parts.append(MergePolicy.conflicts) }
         return parts.joined(separator: ", ")
     }

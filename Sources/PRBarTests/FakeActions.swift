@@ -26,6 +26,9 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     var respondPhase: RespondPhase?
     /// El paso que devuelven `reviewShow` y `respondShow` (spec LP.5).
     var reviewActivity: JobActivity?
+    /// Lo que devuelven `listPRs` y el motivo de `reviewShow` (spec AR.4).
+    var prs: [PRInfo] = []
+    var reviewUpdateReason: ReviewUpdateReason?
     var respondActivity: JobActivity?
     /// Lo que `mergePreview` dice que impide mergear (`MergePreviewInfo.problem`).
     var previewProblem: String?
@@ -68,7 +71,7 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
         try record("status"); return StatusInfo(appVersion: statusVersion, badgeCount: badge)
     }
     func listPRs(list: PRListFilter?, account: String?, tab: PopoverTab?) throws -> [PRInfo] {
-        try record("listPRs \(list?.rawValue ?? "-") \(account ?? "-") \(tab?.rawValue ?? "-")"); return []
+        try record("listPRs \(list?.rawValue ?? "-") \(account ?? "-") \(tab?.rawValue ?? "-")"); return prs
     }
     func resolvePR(_ pr: String) throws -> PRLink { try record("resolvePR \(pr)"); return link }
     func historyList(repo: String?, kind: HistoryKind?, limit: Int?, search: String?) -> [HistoryEntryInfo] {
@@ -101,6 +104,7 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
         try record("reviewShow \(pr)")
         var info = ReviewInfo(prID: pr, phase: reviewPhase)
         info.activity = reviewActivity
+        info.updateReason = reviewUpdateReason
         return info
     }
     func reviewEdit(pr: String, finding: String, title: String?, body: String?) throws -> ReviewInfo {

@@ -246,7 +246,7 @@ extension PRInfo {
                   updatedAt: pr.updatedAt, review: review?.cliName, respond: respond?.cliName, merge: merge?.cliName,
                   mergeError: merge?.message, tab: PopoverTabs.tab(of: item), section: PopoverTabs.section(of: item),
                   authorName: pr.authorName, approvals: pr.approvalCount > 0 ? pr.approvalCount : nil,
-                  changedFiles: pr.changedFiles)
+                  changedFiles: pr.changedFiles, updateReason: item.updateReason)
     }
 }
 

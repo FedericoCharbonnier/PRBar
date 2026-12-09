@@ -58,6 +58,7 @@ private func run<C: RemoteCommand>(_ command: C, _ environment: CLIEnvironment) 
 enum CLIIntegrationTests {
     static let cases: [TestCase] = [
         TestCase("integración: --json por el socket real") { try await jsonStatus() },
+        TestCase("integración: prbar prs y review show dicen que el autor respondió (spec AR.4)") { try await authorReplied() },
         TestCase("integración: show con Now: mientras corre y activity en --json") { try await nowLine() },
         TestCase("integración: publicar sin --yes y sin terminal → exit 4, sin llamar a la app") { try await needsYes() },
         TestCase("integración: review show con anteriores y recomendación; publish --recommended la usa y sigue pidiendo --yes") {
@@ -317,6 +318,23 @@ enum CLIIntegrationTests {
         try expect(json.out.contains("Claude isn’t signed in"), json.out)
         let failingList = try await runCLI(["runners", "list"], socket: harness.url)
         try expect(failingList.out.contains("⚠ Claude isn’t signed in on devbox"), failingList.out)
+    }
+
+    @MainActor
+    private static func authorReplied() async throws {
+        let harness = try Harness()
+        defer { harness.server.stop() }
+        harness.fake.prs = [PRInfo(id: "acme/api#7", repo: "acme/api", number: 7, title: "Tax", url: URL(string: "https://github.com/acme/api/pull/7")!,
+                                   author: "ale", account: "me", category: "updatedSinceMyReview", baseRef: "main", headRef: "tax",
+                                   isDraft: false, ci: "success", additions: 1, deletions: 0, updatedAt: t0,
+                                   section: .updatedSinceMyReview, updateReason: .authorReplied)]
+        let table = try await runCLI(["prs"], socket: harness.url)
+        try expect(table.out.contains("Updated Since My Review (author replied)"), table.out)
+        let json = try await runCLI(["prs", "--json"], socket: harness.url)
+        try expect(json.out.contains("\"updateReason\" : \"authorReplied\"") || json.out.contains("\"updateReason\":\"authorReplied\""), json.out)
+        harness.fake.reviewUpdateReason = .both
+        let show = try await runCLI(["review", "show", "acme/api#7"], socket: harness.url)
+        try expect(show.out.contains("Updated since your review: New commits · author replied"), show.out)
     }
 
     @MainActor

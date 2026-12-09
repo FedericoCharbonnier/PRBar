@@ -112,12 +112,15 @@ public struct PRInfo: Codable, Equatable, Sendable {
     public var approvals: Int?
     /// Archivos que cambia el PR, si GitHub lo dijo en el último refresh.
     public var changedFiles: Int?
+    /// Por qué está en Updated Since My Review (spec AR.3); nil en otra sección (y desde un PRBar anterior).
+    public var updateReason: ReviewUpdateReason?
 
     public init(id: String, repo: String, number: Int, title: String, url: URL, author: String, account: String,
                 category: String, baseRef: String, headRef: String, isDraft: Bool, ci: String, additions: Int,
                 deletions: Int, updatedAt: Date, review: String? = nil, respond: String? = nil, merge: String? = nil,
                 mergeError: String? = nil, tab: PopoverTab? = nil, section: PopoverSection? = nil,
-                authorName: String? = nil, approvals: Int? = nil, changedFiles: Int? = nil) {
+                authorName: String? = nil, approvals: Int? = nil, changedFiles: Int? = nil,
+                updateReason: ReviewUpdateReason? = nil) {
         self.id = id
         self.repo = repo
         self.number = number
@@ -142,6 +145,7 @@ public struct PRInfo: Codable, Equatable, Sendable {
         self.authorName = authorName
         self.approvals = approvals
         self.changedFiles = changedFiles
+        self.updateReason = updateReason
     }
 }
 
@@ -212,6 +216,8 @@ public struct ReviewInfo: Codable, Equatable, Sendable {
     public var recommendedAction: RecommendedAction?
     /// Spec LP.5: what the review is doing now; nil when it isn't running (and from an older PRBar).
     public var activity: JobActivity?
+    /// Spec AR.3: why the PR is in Updated Since My Review; nil in any other section (and from an older PRBar).
+    public var updateReason: ReviewUpdateReason?
 
     public init(pr: String, phase: String, detail: String? = nil, title: String? = nil, summary: String? = nil,
                 language: String? = nil, account: String? = nil, outdated: Bool, findings: [FindingInfo],

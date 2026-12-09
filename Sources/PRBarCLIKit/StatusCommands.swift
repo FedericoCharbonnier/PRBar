@@ -68,7 +68,7 @@ struct PRsCommand: RemoteCommand {
         output.table(["PR", "Title", "Author", "Section", "CI", "PRBar"], prs.map { pr in
             let prbar = [pr.review.map { "review: \($0)" }, pr.respond.map { "respond: \($0)" },
                          pr.merge.map { "merge: \($0)" }].compactMap { $0 }
-            return [pr.id, Render.truncate(pr.title, 50), pr.author, pr.section?.title ?? pr.category, pr.ci,
+            return [pr.id, Render.truncate(pr.title, 50), pr.author, Render.section(pr), pr.ci,
                     prbar.joined(separator: ", ")]
         })
         for pr in prs {

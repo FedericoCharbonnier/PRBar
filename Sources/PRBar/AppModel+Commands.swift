@@ -276,6 +276,7 @@ extension AppModel: ReviewActions {
             info = ReviewInfo(prID: prID, phase: phase)
         }
         info.activity = reviews.activity[prID]
+        info.updateReason = prStore.snapshot?.items.first { $0.id == prID }?.updateReason
         return info
     }
 
