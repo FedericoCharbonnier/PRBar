@@ -338,6 +338,52 @@ public final class RespondQueue: ObservableObject {
         startPublish(prID, record: record, push: false)
     }
 
+    /// PRs publicando una respuesta retenida (`postHeldReply`): no arranca otra a la vez.
+    private var postingHeld: Set<String> = []
+
+    /// Spec HR.2, "Post Reply Anyway": publica la respuesta retenida `itemID` (con `text`, si viene, en vez del que
+    /// tenía). Fuera del scheduler (una llamada a la API): no corre si el PR tiene un job o un turno del chat. El texto
+    /// queda en la selección y lo publicado en el registro en el acto; el de `done` se actualiza.
+    @discardableResult
+    public func postHeldReply(prID: String, itemID: String, text: String?) async throws -> PostedReply {
+        guard var record = records[prID] else { throw PRBarError.respond("There’s no Respond run for \(prID).") }
+        guard canStart(prID), !postingHeld.contains(prID) else {
+            throw PRBarError.respond("Wait for PRBar to finish working on \(prID).")
+        }
+        guard let item = record.draft.items.first(where: { $0.id == itemID }),
+              RespondHeldReplies.held(record).contains(where: { $0.id == itemID }) else {
+            throw PRBarError.respond("That reply isn’t held: it was posted already, or it doesn’t wait for a fix.")
+        }
+        var selection = record.selections[itemID] ?? RespondSelection.defaults(for: item)
+        if let text { selection.replyText = text }
+        guard !selection.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw PRBarError.respond("The reply is empty.")
+        }
+        record.selections[itemID] = selection
+        records[prID] = record
+        save(record)
+        refreshDone(prID)
+        postingHeld.insert(prID)
+        defer { postingHeld.remove(prID) }
+        // Solo este ítem y como respuesta pura: sin "Fixed in …" (su fix no hizo commit).
+        let only = [itemID: RespondSelection(implement: false, fixPlan: selection.fixPlan, reply: true, replyText: selection.replyText)]
+        let draftID = record.id
+        let (posted, error) = await pipeline.postReplies(draft: record.draft, selections: only, result: nil,
+                                                         alreadyPosted: record.posted) { [weak self] id, reply in
+            await self?.markPosted(prID, draftID, id: id, reply: reply)
+        }
+        refreshDone(prID)
+        if let error { throw error }
+        guard let reply = posted[itemID] else { throw PRBarError.respond("The reply wasn’t posted.") }
+        return reply
+    }
+
+    /// `done` lleva una copia del registro: después de cambiarlo, la vuelve a tomar.
+    private func refreshDone(_ prID: String) {
+        guard case .done(let old)? = phases[prID], let record = records[prID], record.id == old.id else { return }
+        phases[prID] = .done(record)
+    }
+
     /// En cola: se saca y se vuelve a la fase anterior. Analizando: se corta y vuelve a idle. Implementando: ver
     /// la documentación de la clase. Tests: se cortan (el resultado queda como estaba). Publicando: no hace nada.
     public func cancel(prID: String) {
