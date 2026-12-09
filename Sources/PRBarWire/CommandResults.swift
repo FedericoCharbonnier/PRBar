@@ -280,10 +280,12 @@ public struct RespondItemInfo: Codable, Equatable, Sendable {
     public var reply: Bool
     public var replyText: String
     public var postedURL: URL?
+    /// Spec HR.1: por qué no se publica la respuesta ("Fix failed: …"); nil si no está retenida (y desde un PRBar anterior).
+    public var heldReason: String?
 
     public init(number: Int, id: String, reviewer: String, location: String, outdated: Bool, thread: [String],
                 commentURL: URL? = nil, assessment: String, suggested: String, implement: Bool, fixPlan: String,
-                reply: Bool, replyText: String, postedURL: URL? = nil) {
+                reply: Bool, replyText: String, postedURL: URL? = nil, heldReason: String? = nil) {
         self.number = number
         self.id = id
         self.reviewer = reviewer
@@ -298,6 +300,7 @@ public struct RespondItemInfo: Codable, Equatable, Sendable {
         self.reply = reply
         self.replyText = replyText
         self.postedURL = postedURL
+        self.heldReason = heldReason
     }
 }
 
@@ -382,6 +385,8 @@ public struct RespondInfo: Codable, Equatable, Sendable {
     public var oneSidedResolutions: [OneSidedResolution]?
     /// Spec LP.5: what the run (analysis, fixes, tests, push) is doing now; nil when nothing runs (and from an older PRBar).
     public var activity: JobActivity?
+    /// Spec HR.1: respuestas retenidas porque su fix no hizo commit; nil = ninguna (o un PRBar anterior).
+    public var heldReplies: Int?
 
     public init(pr: String, phase: String, detail: String? = nil, runningTests: Bool, title: String? = nil,
                 account: String? = nil, headRef: String? = nil, worktree: String? = nil, language: String? = nil,

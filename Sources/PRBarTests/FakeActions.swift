@@ -125,7 +125,10 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     func reviewDismiss(pr: String) throws { try record("reviewDismiss \(pr)") }
 
     // MARK: RespondActions
+    /// Lo que devuelven los comandos de Respond en vez del vacío (spec HR.2: respuestas retenidas).
+    var respondInfoOverride: RespondInfo?
     private func respondInfo(_ pr: String) -> RespondInfo {
+        if let respondInfoOverride { return respondInfoOverride }
         var info = RespondInfo(prID: pr, phase: respondPhase, record: nil, selections: [:], runningTests: false, testCommand: nil)
         info.activity = respondActivity
         return info
@@ -153,6 +156,9 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     }
     func respondPushAnyway(pr: String, wait: Bool, mode: RespondMode?, events: CommandEventSink) async throws -> RespondInfo {
         try record("respondPushAnyway \(pr) wait=\(wait)\(mode.map { " mode=\($0.rawValue)" } ?? "")"); return respondInfo(pr)
+    }
+    func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo {
+        try record("respondPostReply \(pr) \(item) text=\(text ?? "-")"); return respondInfo(pr)
     }
     func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo {
         try record("respondReplyOnly \(pr) wait=\(wait)"); return respondInfo(pr)

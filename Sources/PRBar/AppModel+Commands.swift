@@ -658,6 +658,24 @@ extension AppModel: RespondActions {
         return respondInfo(id)
     }
 
+    /// Spec HR.2: publica una respuesta retenida (su fix no hizo commit), como "Post Reply Anyway" de la ventana.
+    func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo {
+        let id = try resolvePRID(pr)
+        let record = try respondRecord(id)
+        let itemID = try respondItemID(item, in: record.draft)
+        try throwIfChatting(id)
+        guard RespondHeldReplies.held(record).contains(where: { $0.id == itemID }) else {
+            throw CommandFailure(.invalidState, "The reply to \(item) isn’t held: it was posted already, or it doesn’t wait for a fix.")
+        }
+        do {
+            try await respond.postHeldReply(prID: id, itemID: itemID, text: text)
+        } catch PRBarError.respond(let message) {
+            throw CommandFailure(.invalidState, message)
+        }
+        historyRevision += 1
+        return respondInfo(id)
+    }
+
     func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo {
         let id = try resolvePRID(pr)
         let record = try respondRecord(id)

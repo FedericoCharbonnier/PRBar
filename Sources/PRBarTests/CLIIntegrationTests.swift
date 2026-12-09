@@ -59,6 +59,7 @@ enum CLIIntegrationTests {
     static let cases: [TestCase] = [
         TestCase("integración: --json por el socket real") { try await jsonStatus() },
         TestCase("integración: prbar prs y review show dicen que el autor respondió (spec AR.4)") { try await authorReplied() },
+        TestCase("integración: respond show marca las respuestas retenidas y post-reply pregunta y publica (spec HR.2)") { try await heldReplies() },
         TestCase("integración: show con Now: mientras corre y activity en --json") { try await nowLine() },
         TestCase("integración: publicar sin --yes y sin terminal → exit 4, sin llamar a la app") { try await needsYes() },
         TestCase("integración: review show con anteriores y recomendación; publish --recommended la usa y sigue pidiendo --yes") {
@@ -318,6 +319,40 @@ enum CLIIntegrationTests {
         try expect(json.out.contains("Claude isn’t signed in"), json.out)
         let failingList = try await runCLI(["runners", "list"], socket: harness.url)
         try expect(failingList.out.contains("⚠ Claude isn’t signed in on devbox"), failingList.out)
+    }
+
+    @MainActor
+    private static func heldReplies() async throws {
+        let harness = try Harness()
+        defer { harness.server.stop() }
+        var info = RespondInfo(prID: "acme/web#2", phase: nil, record: nil, selections: [:], runningTests: false, testCommand: nil)
+        info.phase = "done"
+        info.account = "me"
+        info.items = [
+            RespondItemInfo(number: 1, id: "thread:A", reviewer: "ana", location: ".env.example:3", outdated: false, thread: ["ana: Falta X"],
+                            assessment: "Tiene razón", suggested: "fixAndReply", implement: true, fixPlan: "p", reply: true,
+                            replyText: "Ya lo agregué.", heldReason: "Fix failed: Claude Code’s permission settings block .env.example"),
+            RespondItemInfo(number: 2, id: "thread:B", reviewer: "ana", location: "a.swift:1", outdated: false, thread: [],
+                            assessment: "", suggested: "reply", implement: false, fixPlan: "", reply: true, replyText: "Gracias",
+                            postedURL: URL(string: "https://github.com/acme/web/pull/2#r2")!),
+        ]
+        info.heldReplies = 1
+        harness.fake.respondInfoOverride = info
+        let show = try await runCLI(["respond", "show", "acme/web#2", "--full"], socket: harness.url)
+        try expect(show.out.contains("held"), show.out)
+        try expect(show.out.contains("Held: Fix failed: Claude Code’s permission settings block .env.example"), show.out)
+        try expect(show.out.contains("1 reply was held because the fix didn’t make a commit"), show.out)
+        try expect(show.out.contains("prbar respond post-reply acme/web#2"), show.out)
+        let json = try await runCLI(["respond", "show", "acme/web#2", "--json"], socket: harness.url)
+        try expect(json.out.contains("heldReason") && json.out.contains("heldReplies"), json.out)
+
+        // Sin --yes en una terminal pregunta; la 2 no está retenida.
+        let notHeld = try await runCLI(["respond", "post-reply", "acme/web#2", "2"], socket: harness.url, interactive: true)
+        try expect(notHeld.code != 0 && notHeld.err.contains("isn’t held"), notHeld.err)
+        let post = try await runCLI(["respond", "post-reply", "acme/web#2", "1", "--text", "Lo hago a mano."], socket: harness.url,
+                                    interactive: true)
+        try expectEqual(post.code, 0)
+        try expect(harness.fake.calls.contains("respondPostReply acme/web#2 1 text=Lo hago a mano."), "\(harness.fake.calls)")
     }
 
     @MainActor

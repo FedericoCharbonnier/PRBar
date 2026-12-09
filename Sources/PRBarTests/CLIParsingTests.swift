@@ -173,6 +173,11 @@ enum CLIParsingTests {
                 try expectEqual(try parsed(["respond", "push", "web#2", "--yes"]), .respondPush(pr: "web#2", confirmed: true, wait: false, mode: .feedback))
                 try expectEqual(try parsed(["respond", "reply-only", "web#2"], confirmed: false),
                                 .respondReplyOnly(pr: "web#2", confirmed: false, wait: false))
+                try expectEqual(try parsed(["respond", "post-reply", "web#2", "3", "--text", "Lo hago a mano.", "--yes"]),
+                                .respondPostReply(pr: "web#2", item: "3", text: "Lo hago a mano.", confirmed: true))
+                try expectEqual(try parsed(["respond", "post-reply", "web#2", "thread:A"], confirmed: false),
+                                .respondPostReply(pr: "web#2", item: "thread:A", text: nil, confirmed: false))
+                try expect(rejects(["respond", "post-reply", "web#2"]))
                 try expectEqual(try parsed(["respond", "cancel", "web#2"]), .respondCancel(pr: "web#2"))
                 try expectEqual(try parsed(["respond", "dismiss", "web#2"]), .respondDismiss(pr: "web#2"))
             },
@@ -187,6 +192,8 @@ enum CLIParsingTests {
                 try expectEqual(RespondQuestion.push(info), "Post 2 pending replies as @me?")
                 info.replies = 1
                 try expectEqual(RespondQuestion.replyOnly(info), "Post 1 reply to acme/web#2 as @me? Nothing is pushed.")
+                try expectEqual(RespondQuestion.postReply(info, reason: "Fix failed: x"),
+                                "Post this reply to acme/web#2 as @me? It was held: Fix failed: x.")
             },
             TestCase("cli parse: config, account, notify y tools") {
                 try expectEqual(try parsed(["config", "show"]), .configShow)

@@ -188,6 +188,7 @@ public final class FixtureActions: PRBarActions {
         try respond(pr)
     }
     public func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo { try respond(pr) }
+    public func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo { try respond(pr) }
     public func respondCancel(pr: String) throws { record("respondCancel \(pr)") }
     public func respondDismiss(pr: String) throws {}
 

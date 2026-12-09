@@ -45,6 +45,8 @@ public enum AppCommand: Codable, Equatable, Sendable {
     /// "Push Anyway": los tests de antes del push fallaron y el usuario pushea igual (spec E.5).
     case respondPushAnyway(pr: String, confirmed: Bool, wait: Bool, mode: RespondMode? = nil)
     case respondReplyOnly(pr: String, confirmed: Bool, wait: Bool)
+    /// Spec HR.2: publica una respuesta retenida (su fix no hizo commit), con `text` si viene. Solo la Mac y la CLI.
+    case respondPostReply(pr: String, item: String, text: String?, confirmed: Bool)
     case respondCancel(pr: String)
     case respondDismiss(pr: String)
     // Fix CI (spec K). Show, diff, test, push, cancel and dismiss are the Respond commands.
@@ -240,7 +242,7 @@ public enum AppCommand: Codable, Equatable, Sendable {
         case status, listPRs, resolvePR, history, historyShow, historyReopen, refresh, open, openSettings, openHistory
         case quit, reviewStart, reviewShow, reviewEdit, reviewSetIncluded, reviewSetComment, reviewPublish, reviewCancel
         case reviewDismiss, respondStart, respondShow, respondSelect, respondReset, respondImplement, respondTest
-        case respondDiff, respondPush, respondPushAnyway, respondReplyOnly, respondCancel, respondDismiss, merge
+        case respondDiff, respondPush, respondPushAnyway, respondReplyOnly, respondPostReply, respondCancel, respondDismiss, merge
         case mergePreview, mergeDismiss, configShow, setRefreshInterval, setLaunchAtLogin, accountList
         case accountSetEnabled, accountReload, repoList, repoAvailable, repoAdd, repoRemove, repoSet, repoBranches
         case followList, followAdd, followRemove, followSuggestions, notifyList, notifySet, notifySetEnabled, claudeShow
@@ -296,6 +298,7 @@ public enum AppCommand: Codable, Equatable, Sendable {
         case .respondPush: .respondPush
         case .respondPushAnyway: .respondPushAnyway
         case .respondReplyOnly: .respondReplyOnly
+        case .respondPostReply: .respondPostReply
         case .respondCancel: .respondCancel
         case .respondDismiss: .respondDismiss
         case .ciList: .ciList

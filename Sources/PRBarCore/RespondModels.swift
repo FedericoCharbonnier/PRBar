@@ -274,9 +274,11 @@ public enum RespondHeldReplies {
         }
     }
 
-    /// Las retenidas del registro que todavía no se publicaron, en el orden del draft.
+    /// Las retenidas del registro que todavía no se publicaron, en el orden del draft. Antes de implementar (sin
+    /// resultado, sin error y sin terminar) no hay ninguna: los fixes todavía no corrieron.
     public static func held(_ record: RespondRecord) -> [HeldReply] {
-        record.draft.items.compactMap { item in
+        guard record.result != nil || record.errorMessage != nil || record.finishedAt != nil else { return [] }
+        return record.draft.items.compactMap { item in
             guard record.posted[item.id] == nil, let selection = record.selections[item.id],
                   let reason = reason(item: item, selection: selection, result: record.result) else { return nil }
             return HeldReply(id: item.id, reason: reason, text: selection.replyText)
