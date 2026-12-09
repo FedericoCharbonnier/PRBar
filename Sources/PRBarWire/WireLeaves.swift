@@ -933,6 +933,24 @@ public enum PromptIssue: Hashable, Sendable {
     }
 }
 
+/// Por qué un PR que revisé está en Updated Since My Review (spec AR.3): commits nuevos, el autor respondió (comentario
+/// general, respuesta en un hilo o review propia) sin commits, o las dos cosas. Tolerante: un valor desconocido es nil
+/// en quien lo lee como opcional.
+public enum ReviewUpdateReason: String, Codable, Sendable, CaseIterable {
+    case newCommits, authorReplied, both
+
+    public var title: String {
+        switch self {
+        case .newCommits: "New commits"
+        case .authorReplied: "Author replied · no new commits"
+        case .both: "New commits · author replied"
+        }
+    }
+
+    /// El autor contestó (con o sin commits): las filas lo muestran (`newCommits` es lo de siempre).
+    public var authorReplied: Bool { self != .newCommits }
+}
+
 public enum PRCategory: String, Codable, Sendable, CaseIterable, Comparable, Identifiable {
     case toReview, updatedSinceMyReview, myFeedback, readyToMerge, other
 

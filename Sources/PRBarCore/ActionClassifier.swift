@@ -32,16 +32,39 @@ public enum ActionClassifier {
         if pr.isDraft { return .other }
         if requested { return .toReview }
 
-        let myReviews = pr.reviews.filter {
+        guard lastReview(pr, me: me) != nil else { return .toReview }
+        return reviewUpdateReason(pr, me: me) != nil ? .updatedSinceMyReview : .other
+    }
+
+    /// Mi última review que cuenta (aprobar, pedir cambios o comentar); nil si nunca revisé.
+    private static func lastReview(_ pr: PullRequest, me: String) -> PRReview? {
+        pr.reviews.filter {
             $0.author.lowercased() == me && [.approved, .changesRequested, .commented].contains($0.state)
+        }.max(by: { $0.submittedAt < $1.submittedAt })
+    }
+
+    /// Por qué el PR está actualizado desde mi última review (spec AR.1/AR.3), o nil si no lo está: nunca lo revisé, lo
+    /// aprobé, o después no hubo ni commit nuevo ni nada escrito por el autor (comentario general, respuesta en un
+    /// hilo o review propia; GitHub guarda cada respuesta en un hilo como una review `COMMENTED` del que responde). Los
+    /// bots y lo mío no cuentan. Usa solo lo que trae el refresh.
+    public static func reviewUpdateReason(_ pr: PullRequest, me: String) -> ReviewUpdateReason? {
+        let me = me.lowercased()
+        let author = pr.author.lowercased()
+        guard let last = lastReview(pr, me: me), last.state != .approved else { return nil }
+        let commits = pr.lastCommitAt > last.submittedAt
+        let replied = author != me && (
+            pr.reviews.contains {
+                !$0.isBot && $0.author.lowercased() == author && $0.state != .pending && $0.state != .dismissed
+                    && $0.submittedAt > last.submittedAt
+            }
+            || pr.comments.contains { !$0.isBot && $0.author.lowercased() == author && $0.createdAt > last.submittedAt }
+        )
+        switch (commits, replied) {
+        case (true, true): return .both
+        case (true, false): return .newCommits
+        case (false, true): return .authorReplied
+        case (false, false): return nil
         }
-        guard let last = myReviews.max(by: { $0.submittedAt < $1.submittedAt }) else {
-            return .toReview
-        }
-        if last.state != .approved && pr.lastCommitAt > last.submittedAt {
-            return .updatedSinceMyReview
-        }
-        return .other
     }
 
     /// Reviews (cambios pedidos o comentarios) y comentarios de otras personas posteriores al último commit.

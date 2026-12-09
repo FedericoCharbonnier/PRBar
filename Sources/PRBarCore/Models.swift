@@ -186,4 +186,9 @@ public struct ClassifiedPR: Hashable, Codable, Sendable, Identifiable {
     }
 
     public var id: String { pr.id }
+
+    /// Por qué está en Updated Since My Review (spec AR.3), con la cuenta como "yo"; nil en cualquier otra sección.
+    public var updateReason: ReviewUpdateReason? {
+        category == .updatedSinceMyReview ? ActionClassifier.reviewUpdateReason(pr, me: account) : nil
+    }
 }
