@@ -179,6 +179,43 @@ enum RespondModelsTests {
             record.posted["thread:b"] = PostedReply(id: "thread:b", url: URL(string: "https://github.com/o/r/pull/1#b")!)
             try expectEqual(RespondCounts.pendingReplies(record), 1)
         },
+        TestCase("respuestas retenidas: el motivo según el resultado del fix; las puras, las commiteadas y las publicadas no (spec HR.1)") {
+            let items = [
+                RespondItem(feedback: thread("a", [comment(1, "ana")]), assessment: "", action: .fixAndReply, fixPlan: "p", reply: "Ya lo agregué."),
+                RespondItem(feedback: thread("b", [comment(2, "ana")]), assessment: "", action: .fixAndReply, fixPlan: "p", reply: "Listo."),
+                RespondItem(feedback: thread("c", [comment(3, "ana")]), assessment: "", action: .reply, fixPlan: "", reply: "Gracias."),
+                RespondItem(feedback: thread("d", [comment(4, "ana")]), assessment: "", action: .fixAndReply, fixPlan: "p", reply: "Hecho."),
+                RespondItem(feedback: thread("e", [comment(5, "ana")]), assessment: "", action: .fix, fixPlan: "p", reply: ""),
+                RespondItem(feedback: thread("f", [comment(6, "ana")]), assessment: "", action: .fixAndReply, fixPlan: "p", reply: "Hecho."),
+            ]
+            let draft = RespondDraft(
+                prID: "o/r#1", repo: RepoRef(owner: "o", name: "r"), number: 1, title: "PR", url: URL(string: "https://github.com/o/r/pull/1")!,
+                headRef: "feature/x", account: "me", worktree: ResolvedWorktree(path: "/tmp/wt", origin: .created),
+                startHeadOid: "abc", items: items)
+            let selections = Dictionary(uniqueKeysWithValues: items.map { ($0.id, RespondSelection.defaults(for: $0)) })
+            var record = RespondRecord(draft: draft, selections: selections, startedAt: Date())
+            let sha = String(repeating: "a", count: 40)
+            record.result = RespondResult(items: [
+                ItemResult(id: "thread:a", status: .failed, commit: nil, summary: "Claude Code’s permission settings block .env.example"),
+                ItemResult(id: "thread:b", status: .committed, commit: sha, summary: "ok"),
+                ItemResult(id: "thread:d", status: .noChanges, commit: nil, summary: "Nothing to change"),
+                ItemResult(id: "thread:e", status: .failed, commit: nil, summary: "x"),
+            ], diffStat: "", tests: nil)
+            let held = RespondHeldReplies.held(record)
+            try expectEqual(held.map(\.id), ["thread:a", "thread:d", "thread:f"])
+            try expectEqual(held.map(\.reason), ["Fix failed: Claude Code’s permission settings block .env.example",
+                                                 "The fix made no changes: Nothing to change", "The fix wasn’t made"])
+            try expectEqual(held[0].text, "Ya lo agregué.")
+            // b (commiteado) y c (pura) se publican; e no tiene texto: nada que retener.
+            try expectEqual(RespondCounts.pendingReplies(record), 2)
+            record.posted["thread:a"] = PostedReply(id: "thread:a", url: URL(string: "https://github.com/o/r/pull/1#a")!)
+            try expectEqual(RespondHeldReplies.held(record).map(\.id), ["thread:d", "thread:f"])
+            // Un Fix CI nunca responde: no hay nada retenido.
+            let ci = RespondItem(feedback: FeedbackItem(id: "ci:abc", kind: .ciChecks, path: nil, line: nil, isOutdated: false, comments: []),
+                                 assessment: "", action: .fix, fixPlan: "p", reply: "x")
+            try expectEqual(RespondHeldReplies.reason(item: ci, selection: RespondSelection(implement: true, fixPlan: "p", reply: true, replyText: "x"),
+                                                      result: nil), nil)
+        },
         TestCase("respond models: los schemas son JSON válido") {
             for schema in [RespondSchemas.analysis, RespondSchemas.fix] {
                 try expect((try? JSONSerialization.jsonObject(with: Data(schema.utf8))) != nil)

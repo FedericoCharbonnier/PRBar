@@ -191,7 +191,7 @@ public struct RespondPublisher: Sendable {
     // MARK: - Respuestas
 
     /// Publica, en el orden de `draft.items`, las respuestas marcadas (`reply == true`) que todavía no están en
-    /// `alreadyPosted` y tienen texto (ver `replyText`). Los hilos van con `replyToReviewComment`; los cuerpos de
+    /// `alreadyPosted`, tienen texto (ver `replyText`) y no están retenidas (`RespondHeldReplies`, spec HR.1). Los hilos van con `replyToReviewComment`; los cuerpos de
     /// review, como comentario del PR con `@reviewer` y la cita de la primera línea de su comentario.
     /// Corta en el primer error. Devuelve `alreadyPosted` más las nuevas, y ese error (o nil). `onPosted` se
     /// llama (y se espera) después de cada publicación exitosa, antes de la siguiente.
@@ -205,6 +205,11 @@ public struct RespondPublisher: Sendable {
             // Un Fix CI y un Resolve Conflicts no responden nada (spec K.6.5, C.1), aunque la selección lo diga.
             guard item.feedback.kind != .ciChecks, item.feedback.kind != .mergeConflicts,
                   let selection = selections[item.id], selection.reply, posted[item.id] == nil else { continue }
+            // Spec HR.1: nunca una respuesta que dice un fix que no terminó en un commit.
+            if let reason = RespondHeldReplies.reason(item: item, selection: selection, result: result) {
+                AppLog.write("Respond: held the reply to \(item.id) (\(reason)).")
+                continue
+            }
             let fix = result?.items.first { $0.id == item.id && $0.status == .committed }
             let values = FixTemplates.values(draft: draft, item: item, count: 1, summary: fix?.summary)
             guard let text = Self.replyText(selection: selection, commit: fix?.commit, repo: draft.repo, language: draft.language,

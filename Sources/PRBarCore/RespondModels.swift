@@ -225,10 +225,11 @@ public enum RespondCounts {
         }.count
     }
 
-    /// Respuestas que todavía publicaría `RespondPublisher.postReplies` con este resultado.
+    /// Respuestas que todavía publicaría `RespondPublisher.postReplies` con este resultado (sin las retenidas, spec HR.1).
     public static func pendingReplies(_ record: RespondRecord) -> Int {
         record.draft.items.filter { item in
-            guard let selection = record.selections[item.id], selection.reply, record.posted[item.id] == nil else { return false }
+            guard let selection = record.selections[item.id], selection.reply, record.posted[item.id] == nil,
+                  RespondHeldReplies.reason(item: item, selection: selection, result: record.result) == nil else { return false }
             let commit = record.result?.items.first { $0.id == item.id && $0.status == .committed }?.commit
             return RespondPublisher.replyText(selection: selection, commit: commit, repo: record.draft.repo,
                                               language: record.draft.language) != nil
@@ -238,6 +239,48 @@ public enum RespondCounts {
     /// Commits que hizo PRBar (uno por fix que cambió algo).
     public static func commits(_ result: RespondResult) -> Int {
         result.items.filter { $0.status == .committed && $0.commit != nil }.count
+    }
+}
+
+/// Una respuesta que PRBar no publica porque su fix no terminó en un commit (spec HR.1): el texto lo escribió Claude al
+/// analizar, antes del fix, y puede decir "ya lo agregué".
+public struct HeldReply: Equatable, Sendable {
+    /// El ítem (`thread:<id>` | `review:<id>` | `comment:<id>`).
+    public let id: String
+    /// "Fix failed: <summary>".
+    public let reason: String
+    public let text: String
+
+    public init(id: String, reason: String, text: String) {
+        self.id = id
+        self.reason = reason
+        self.text = text
+    }
+}
+
+/// Spec HR.1: qué respuesta se retiene. No se guarda nada: se deriva de la selección, el resultado y lo publicado.
+public enum RespondHeldReplies {
+    /// Por qué no se publica la respuesta de `item`, o nil si se publica (o no hay nada que publicar): una respuesta
+    /// marcada, con texto, de un ítem que pidió fix y cuyo fix no terminó en un commit.
+    public static func reason(item: RespondItem, selection: RespondSelection?, result: RespondResult?) -> String? {
+        guard item.feedback.kind != .ciChecks, item.feedback.kind != .mergeConflicts, let selection, selection.reply,
+              selection.implement, !selection.replyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let fix = result?.items.first(where: { $0.id == item.id }) else { return "The fix wasn’t made" }
+        let summary = fix.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch fix.status {
+        case .committed: return nil
+        case .failed: return summary.isEmpty ? "Fix failed" : "Fix failed: \(summary)"
+        case .noChanges: return summary.isEmpty ? "The fix made no changes" : "The fix made no changes: \(summary)"
+        }
+    }
+
+    /// Las retenidas del registro que todavía no se publicaron, en el orden del draft.
+    public static func held(_ record: RespondRecord) -> [HeldReply] {
+        record.draft.items.compactMap { item in
+            guard record.posted[item.id] == nil, let selection = record.selections[item.id],
+                  let reason = reason(item: item, selection: selection, result: record.result) else { return nil }
+            return HeldReply(id: item.id, reason: reason, text: selection.replyText)
+        }
     }
 }
 
