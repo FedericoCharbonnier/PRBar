@@ -954,6 +954,10 @@
   color: var(--red);
 }
 
+.pr-row__status--replied {
+  color: var(--fg2);
+}
+
 .pr-row__bottom {
   display: flex;
   align-items: center;

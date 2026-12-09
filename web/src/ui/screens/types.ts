@@ -21,7 +21,7 @@ export interface MacInfo {
 // ---------- Home ----------
 
 export type PRStateIcon = "feedback" | "ready" | "failing";
-export type PRStatusKind = "agents" | "changes" | "approved" | "failed";
+export type PRStatusKind = "agents" | "changes" | "approved" | "failed" | "replied";
 
 export interface PRStatusLine {
   /** agents = violeta `terminal`, changes = naranja, approved = verde, failed = rojo. */

@@ -52,6 +52,23 @@ describe("home", () => {
     expect(homeSections(null, "review")).toEqual([]);
   });
 
+  it("Updated Since My Review: la fila dice que el autor respondió (spec AR.4); sin el campo, nada", () => {
+    const app = makeApp();
+    const data = topicJSON("home");
+    const base = (data.prs as Record<string, unknown>[])[0]!;
+    (data.prs as Record<string, unknown>[]).push(
+      { ...base, id: "acme/api#401", number: 401, section: "updatedSinceMyReview", review: undefined, updateReason: "authorReplied" },
+      { ...base, id: "acme/api#402", number: 402, section: "updatedSinceMyReview", review: undefined, updateReason: "both" },
+      { ...base, id: "acme/api#403", number: 403, section: "updatedSinceMyReview", review: undefined, updateReason: "newCommits" },
+      { ...base, id: "acme/api#404", number: 404, section: "updatedSinceMyReview", review: undefined });
+    app.transport.setTopic("home", data);
+    const rows = createHomeModel(app).props("review").sections.find((s) => s.id === "updatedSinceMyReview")!.rows;
+    expect(rows.map((r) => r.status)).toEqual([
+      { kind: "replied", text: "Author replied · no new commits" }, { kind: "replied", text: "New commits · author replied" },
+      undefined, undefined]);
+    expect(rows[0]!.action).toEqual({ kind: "review", label: "Review" });
+  });
+
   it("abrir una fila y las acciones mandan lo de la Mac", async () => {
     const app = makeApp();
     const home = createHomeModel(app);

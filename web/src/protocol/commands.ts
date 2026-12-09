@@ -320,7 +320,11 @@ export interface PRInfo {
   authorName?: string;
   approvals?: number;
   changedFiles?: number;
+  /** Por qué está en Updated Since My Review (spec AR.3); falta en otras secciones y desde una Mac anterior. */
+  updateReason?: ReviewUpdateReason | (string & {});
 }
+
+export type ReviewUpdateReason = "newCommits" | "authorReplied" | "both";
 
 export interface PRLink {
   pr: string;
