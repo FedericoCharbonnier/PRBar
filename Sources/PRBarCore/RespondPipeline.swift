@@ -58,6 +58,9 @@ public struct RespondRecord: Codable, Equatable, Sendable, Identifiable {
     public var requestedOnPhone: Bool?
     /// The Claude sessions of the fixes or the Fix CI (spec T.2). Nil in older history files.
     public var sessions: [ClaudeSessionRef]?
+    /// Spec HR.1: the items sent to be fixed when the implementation started. Their replies stay held while their fix
+    /// has no commit, even if Fix is unchecked afterwards. Nil before implementing and in older history files.
+    public var attemptedFixes: [String]?
 
     public init(draft: RespondDraft, selections: [String: RespondSelection] = [:], result: RespondResult? = nil,
                 posted: [String: PostedReply] = [:], pushed: Bool = false, startedAt: Date, finishedAt: Date? = nil,
@@ -79,7 +82,7 @@ public struct RespondRecord: Codable, Equatable, Sendable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case draft, selections, result, posted, pushed, startedAt, finishedAt, errorMessage, chat, usage, requestedOnPhone
-        case sessions
+        case sessions, attemptedFixes
     }
 
     /// The run and its chat (spec O.4.4); nil if neither has data (older history files).
@@ -100,6 +103,15 @@ public struct RespondRecord: Codable, Equatable, Sendable, Identifiable {
         usage = (try? c.decodeIfPresent(ClaudeUsage.self, forKey: .usage)) ?? nil
         requestedOnPhone = try c.decodeIfPresent(Bool.self, forKey: .requestedOnPhone)
         sessions = (try? c.decodeIfPresent([ClaudeSessionRef].self, forKey: .sessions)) ?? nil
+        attemptedFixes = try? c.decodeIfPresent([String].self, forKey: .attemptedFixes)
+    }
+
+    /// Spec HR.1: `selections` with Fix forced on for the items whose fix was attempted, so unchecking Fix after a
+    /// failed fix doesn't turn its reply (written before the fix) into a plain answer that gets posted.
+    public func selectionsForReplies(_ selections: [String: RespondSelection]? = nil) -> [String: RespondSelection] {
+        var result = selections ?? self.selections
+        for id in attemptedFixes ?? [] where result[id]?.implement == false { result[id]?.implement = true }
+        return result
     }
 }
 

@@ -114,6 +114,9 @@ public enum CommandDispatcher {
         case .respondReplyOnly(let pr, let confirmed, let wait):
             try requireConfirmation(confirmed, "Posting replies")
             return try encode(await actions.respondReplyOnly(pr: pr, wait: wait, events: events))
+        case .respondPostReply(let pr, let item, let text, let confirmed):
+            try requireConfirmation(confirmed, "Posting a held reply")
+            return try encode(await actions.respondPostReply(pr: pr, item: item, text: text))
         case .respondCancel(let pr):
             try actions.respondCancel(pr: pr)
             return .ok

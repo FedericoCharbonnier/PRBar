@@ -45,7 +45,9 @@ public enum RemotePolicy {
             return .dependsOnArguments
         // Ventanas y app, cuentas y repos, herramientas, Slack, actualizaciones, destinos SSH, reglas, Claude, prompts,
         // limpieza y ajustes de la Mac: nada de eso desde el teléfono.
-        case .historyReopen, .open, .openSettings, .openHistory, .quit, .configShow, .setRefreshInterval,
+        // Una respuesta retenida (spec HR.2) se publica a mano desde la Mac.
+        case .respondPostReply,
+             .historyReopen, .open, .openSettings, .openHistory, .quit, .configShow, .setRefreshInterval,
              .setLaunchAtLogin, .setAlwaysShowInDock, .accountList, .accountSetEnabled, .accountReload, .repoList, .repoAvailable, .repoAdd,
              // La terminal de las sesiones de Claude: el comando propio corre en la Mac (spec T.6).
              .setTerminal, .setTerminalCommand, .setKeepSessionFolders,

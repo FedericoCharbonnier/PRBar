@@ -320,7 +320,11 @@ export interface PRInfo {
   authorName?: string;
   approvals?: number;
   changedFiles?: number;
+  /** Por qué está en Updated Since My Review (spec AR.3); falta en otras secciones y desde una Mac anterior. */
+  updateReason?: ReviewUpdateReason | (string & {});
 }
+
+export type ReviewUpdateReason = "newCommits" | "authorReplied" | "both";
 
 export interface PRLink {
   pr: string;
@@ -342,7 +346,7 @@ export interface FindingInfo {
 }
 
 /** Lo que Claude dice de un comentario que PRBar publicó en una review anterior (spec RM.4). */
-export type PreviousStatus = "fixed" | "notFixed" | "partially" | "unclear";
+export type PreviousStatus = "fixed" | "notFixed" | "partially" | "unclear" | "answeredValid";
 
 export interface PreviousCommentInfo {
   id: string;
@@ -399,6 +403,8 @@ export interface ReviewInfo {
   recommendedAction?: RecommendedAction;
   /** Spec LP.5: el paso actual mientras corre (opcional, sin subir la versión del protocolo). */
   activity?: JobActivity;
+  /** Spec AR.3: por qué el PR está en Updated Since My Review. */
+  updateReason?: ReviewUpdateReason | (string & {});
 }
 
 export interface PublishedReviewInfo {
@@ -425,6 +431,8 @@ export interface RespondItemInfo {
   reply: boolean;
   replyText: string;
   postedURL?: string;
+  /** Spec HR.1: por qué no se publicó (su fix no hizo commit); se publica desde la Mac. */
+  heldReason?: string;
 }
 
 export interface CommitDTO {
@@ -486,6 +494,8 @@ export interface RespondInfo {
   currentFile?: string;
   /** Spec LP.5: el paso actual mientras corre (opcional, sin subir la versión del protocolo). */
   activity?: JobActivity;
+  /** Spec HR.1: respuestas retenidas porque su fix no hizo commit. */
+  heldReplies?: number;
 }
 
 export interface RespondDiff {

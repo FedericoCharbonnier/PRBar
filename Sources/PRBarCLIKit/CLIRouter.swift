@@ -71,6 +71,8 @@ public enum CLIRouter {
         .init("respond push", [.respondPush, .respondPushAnyway],
               ["respond", "push", "web#2", "--yes"], ["respond", "push", "web#2", "--anyway", "--yes"]),
         .init("respond reply-only", [.respondReplyOnly], ["respond", "reply-only", "web#2", "--yes"]),
+        .init("respond post-reply", [.respondPostReply], ["respond", "post-reply", "web#2", "1", "--yes"],
+              ["respond", "post-reply", "web#2", "thread:A", "--text", "Done by hand.", "--yes"]),
         .init("respond cancel", [.respondCancel], ["respond", "cancel", "web#2"]),
         .init("respond dismiss", [.respondDismiss], ["respond", "dismiss", "web#2"]),
         // Fix CI (spec K): show, diff, test, push, cancel y dismiss son los de Respond.

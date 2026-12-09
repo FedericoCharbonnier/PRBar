@@ -123,7 +123,8 @@ private func selection(reply: Bool = true, text: String = "") -> RespondSelectio
 
 private let selections: [String: RespondSelection] = [
     "thread:A": selection(),
-    "thread:B": selection(text: "Gracias, lo dejo así a propósito."),
+    // Una respuesta pura (sin fix): sale aunque el resultado no tenga commit (spec HR.1).
+    "thread:B": RespondSelection(implement: false, fixPlan: "", reply: true, replyText: "Gracias, lo dejo así a propósito."),
     "review:55": selection(text: "Agregados."),
     "thread:C": selection(),
 ]
@@ -590,10 +591,32 @@ enum RespondPublisherTests {
         },
         TestCase("respond publisher: sin resultado (solo respuestas) no antepone commits") {
             let api = FakeFeedbackAPI()
+            var only = selections
+            only["review:55"]?.implement = false
             let (_, error) = await publisher(api).postReplies(
-                draft: draft(), selections: selections, result: nil, alreadyPosted: [:], token: "tok")
+                draft: draft(), selections: only, result: nil, alreadyPosted: [:], token: "tok")
             try expect(error == nil)
             try expectEqual(api.posts, [expectedB, .issue(body: "@beto\n\n> Faltan tests.\n\nAgregados.")])
+        },
+        TestCase("respond publisher: la respuesta de un fix fallido, sin cambios o que no se hizo se retiene; las demás salen (spec HR.1)") {
+            let api = FakeFeedbackAPI()
+            var held = selections
+            held["thread:C"] = selection(text: "Ya agregué la variable al .env.example.")
+            held["thread:A"] = selection(text: "Listo.")
+            let failing = RespondResult(items: [
+                ItemResult(id: "thread:A", status: .committed, commit: sha1, summary: "ok"),
+                ItemResult(id: "review:55", status: .noChanges, commit: nil, summary: "nada que cambiar"),
+                ItemResult(id: "thread:C", status: .failed, commit: nil, summary: "Claude Code’s permission settings block .env.example"),
+            ], diffStat: "", tests: nil)
+            let (posted, error) = await publisher(api).postReplies(
+                draft: draft(), selections: held, result: failing, alreadyPosted: [:], token: "tok")
+            try expect(error == nil)
+            try expectEqual(api.posts, [.reply(commentID: 101, body: "Arreglado en https://github.com/o/r/commit/\(sha1). Listo."), expectedB])
+            try expectEqual(Set(posted.keys), ["thread:A", "thread:B"])
+            // Sin resultado (la implementación falló y se publican solo respuestas): las de fix también se retienen.
+            let api2 = FakeFeedbackAPI()
+            _ = await publisher(api2).postReplies(draft: draft(), selections: held, result: nil, alreadyPosted: [:], token: "tok")
+            try expectEqual(api2.posts, [expectedB])
         },
         TestCase("respond publisher: la plantilla reemplaza a 'Fixed in…' y el texto del usuario va después") {
             let commitLink = "https://github.com/o/r/commit/\(sha1)"

@@ -112,12 +112,15 @@ public struct PRInfo: Codable, Equatable, Sendable {
     public var approvals: Int?
     /// Archivos que cambia el PR, si GitHub lo dijo en el último refresh.
     public var changedFiles: Int?
+    /// Por qué está en Updated Since My Review (spec AR.3); nil en otra sección (y desde un PRBar anterior).
+    public var updateReason: ReviewUpdateReason?
 
     public init(id: String, repo: String, number: Int, title: String, url: URL, author: String, account: String,
                 category: String, baseRef: String, headRef: String, isDraft: Bool, ci: String, additions: Int,
                 deletions: Int, updatedAt: Date, review: String? = nil, respond: String? = nil, merge: String? = nil,
                 mergeError: String? = nil, tab: PopoverTab? = nil, section: PopoverSection? = nil,
-                authorName: String? = nil, approvals: Int? = nil, changedFiles: Int? = nil) {
+                authorName: String? = nil, approvals: Int? = nil, changedFiles: Int? = nil,
+                updateReason: ReviewUpdateReason? = nil) {
         self.id = id
         self.repo = repo
         self.number = number
@@ -142,6 +145,7 @@ public struct PRInfo: Codable, Equatable, Sendable {
         self.authorName = authorName
         self.approvals = approvals
         self.changedFiles = changedFiles
+        self.updateReason = updateReason
     }
 }
 
@@ -212,6 +216,8 @@ public struct ReviewInfo: Codable, Equatable, Sendable {
     public var recommendedAction: RecommendedAction?
     /// Spec LP.5: what the review is doing now; nil when it isn't running (and from an older PRBar).
     public var activity: JobActivity?
+    /// Spec AR.3: why the PR is in Updated Since My Review; nil in any other section (and from an older PRBar).
+    public var updateReason: ReviewUpdateReason?
 
     public init(pr: String, phase: String, detail: String? = nil, title: String? = nil, summary: String? = nil,
                 language: String? = nil, account: String? = nil, outdated: Bool, findings: [FindingInfo],
@@ -274,10 +280,12 @@ public struct RespondItemInfo: Codable, Equatable, Sendable {
     public var reply: Bool
     public var replyText: String
     public var postedURL: URL?
+    /// Spec HR.1: por qué no se publica la respuesta ("Fix failed: …"); nil si no está retenida (y desde un PRBar anterior).
+    public var heldReason: String?
 
     public init(number: Int, id: String, reviewer: String, location: String, outdated: Bool, thread: [String],
                 commentURL: URL? = nil, assessment: String, suggested: String, implement: Bool, fixPlan: String,
-                reply: Bool, replyText: String, postedURL: URL? = nil) {
+                reply: Bool, replyText: String, postedURL: URL? = nil, heldReason: String? = nil) {
         self.number = number
         self.id = id
         self.reviewer = reviewer
@@ -292,6 +300,7 @@ public struct RespondItemInfo: Codable, Equatable, Sendable {
         self.reply = reply
         self.replyText = replyText
         self.postedURL = postedURL
+        self.heldReason = heldReason
     }
 }
 
@@ -376,6 +385,8 @@ public struct RespondInfo: Codable, Equatable, Sendable {
     public var oneSidedResolutions: [OneSidedResolution]?
     /// Spec LP.5: what the run (analysis, fixes, tests, push) is doing now; nil when nothing runs (and from an older PRBar).
     public var activity: JobActivity?
+    /// Spec HR.1: respuestas retenidas porque su fix no hizo commit; nil = ninguna (o un PRBar anterior).
+    public var heldReplies: Int?
 
     public init(pr: String, phase: String, detail: String? = nil, runningTests: Bool, title: String? = nil,
                 account: String? = nil, headRef: String? = nil, worktree: String? = nil, language: String? = nil,

@@ -17,6 +17,7 @@ const STATUS_ICON: Record<PRStatusKind, IconName> = {
   changes: "exclamationmark.triangle.fill",
   approved: "checkmark.circle.fill",
   failed: "xmark.octagon.fill",
+  replied: "text.bubble",
 };
 
 export function PRRow({ row, onOpen, onAction }: {

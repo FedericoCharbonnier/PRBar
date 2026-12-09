@@ -26,6 +26,9 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     var respondPhase: RespondPhase?
     /// El paso que devuelven `reviewShow` y `respondShow` (spec LP.5).
     var reviewActivity: JobActivity?
+    /// Lo que devuelven `listPRs` y el motivo de `reviewShow` (spec AR.4).
+    var prs: [PRInfo] = []
+    var reviewUpdateReason: ReviewUpdateReason?
     var respondActivity: JobActivity?
     /// Lo que `mergePreview` dice que impide mergear (`MergePreviewInfo.problem`).
     var previewProblem: String?
@@ -68,7 +71,7 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
         try record("status"); return StatusInfo(appVersion: statusVersion, badgeCount: badge)
     }
     func listPRs(list: PRListFilter?, account: String?, tab: PopoverTab?) throws -> [PRInfo] {
-        try record("listPRs \(list?.rawValue ?? "-") \(account ?? "-") \(tab?.rawValue ?? "-")"); return []
+        try record("listPRs \(list?.rawValue ?? "-") \(account ?? "-") \(tab?.rawValue ?? "-")"); return prs
     }
     func resolvePR(_ pr: String) throws -> PRLink { try record("resolvePR \(pr)"); return link }
     func historyList(repo: String?, kind: HistoryKind?, limit: Int?, search: String?) -> [HistoryEntryInfo] {
@@ -101,6 +104,7 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
         try record("reviewShow \(pr)")
         var info = ReviewInfo(prID: pr, phase: reviewPhase)
         info.activity = reviewActivity
+        info.updateReason = reviewUpdateReason
         return info
     }
     func reviewEdit(pr: String, finding: String, title: String?, body: String?) throws -> ReviewInfo {
@@ -121,7 +125,10 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     func reviewDismiss(pr: String) throws { try record("reviewDismiss \(pr)") }
 
     // MARK: RespondActions
+    /// Lo que devuelven los comandos de Respond en vez del vacío (spec HR.2: respuestas retenidas).
+    var respondInfoOverride: RespondInfo?
     private func respondInfo(_ pr: String) -> RespondInfo {
+        if let respondInfoOverride { return respondInfoOverride }
         var info = RespondInfo(prID: pr, phase: respondPhase, record: nil, selections: [:], runningTests: false, testCommand: nil)
         info.activity = respondActivity
         return info
@@ -149,6 +156,9 @@ final class FakeActions: StatusActions, ReviewActions, RespondActions, MergeActi
     }
     func respondPushAnyway(pr: String, wait: Bool, mode: RespondMode?, events: CommandEventSink) async throws -> RespondInfo {
         try record("respondPushAnyway \(pr) wait=\(wait)\(mode.map { " mode=\($0.rawValue)" } ?? "")"); return respondInfo(pr)
+    }
+    func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo {
+        try record("respondPostReply \(pr) \(item) text=\(text ?? "-")"); return respondInfo(pr)
     }
     func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo {
         try record("respondReplyOnly \(pr) wait=\(wait)"); return respondInfo(pr)

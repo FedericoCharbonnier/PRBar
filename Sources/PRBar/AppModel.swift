@@ -1181,6 +1181,12 @@ final class AppModel: ObservableObject {
         })
     }
 
+    /// "Post Reply Anyway" de una respuesta retenida (spec HR.2), desde la ventana o `prbar respond post-reply`.
+    func postHeldReply(prID: String, itemID: String, text: String?) async throws {
+        try await respond.postHeldReply(prID: prID, itemID: itemID, text: text)
+        historyRevision += 1
+    }
+
     /// "Post N Replies" sin fixes (ventana) o `prbar respond reply-only`.
     func publishRespondReplies(prID: String) {
         guard let draft = respond.records[prID]?.draft else { return }
@@ -1270,7 +1276,8 @@ final class AppModel: ObservableObject {
             // Con tests es el resultado de "Correr tests", que el usuario pidió con la ventana abierta.
             event = result.tests == nil ? .fixesReady(commits: RespondCounts.commits(result)) : nil
         case .done(let record):
-            event = .published(replies: record.posted.count, pushed: record.pushed && (record.result.map(RespondCounts.commits) ?? 0) > 0)
+            event = .published(replies: record.posted.count, pushed: record.pushed && (record.result.map(RespondCounts.commits) ?? 0) > 0,
+                               held: RespondHeldReplies.held(record).count)
             Task { await prStore.refresh() }
         case .failed:
             event = .failed

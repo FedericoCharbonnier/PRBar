@@ -70,6 +70,7 @@ shows the help of `review start`, the group’s default subcommand).
 | `prbar respond push <pr> [--wait] [--yes]` | Push and reply |
 | `prbar respond push <pr> --anyway [--yes]` | Push Anyway: the tests before the push failed and you push anyway |
 | `prbar respond reply-only <pr> [--wait] [--yes]` | Only replies |
+| `prbar respond post-reply <pr> <n> [--text T] [--yes]` | Post a reply PRBar held because its fix didn’t make a commit (`respond show` marks it `held`) |
 | `prbar respond cancel\|dismiss <pr>` | Cancel / dismiss. If PRBar’s worktree has commits or changes that weren’t pushed, dismiss asks first (without a terminal it needs `--yes`) |
 | `prbar ci [list]` | Your PRs whose CI failed, with their Fix CI |
 | `prbar ci fix <pr> [--wait]` | Fix CI (manual only): PRBar reads the failing checks and their logs on this Mac, Claude fixes the code in PRBar’s worktree (here or on the repo’s host). Nothing is pushed; no comment is posted. On a Fix CI that’s waiting to start (the Fix CI tab’s “Fix CI”) it starts the fix without reading the checks again |
@@ -190,7 +191,7 @@ In a terminal (stdin and stdout are a TTY, no `--json`): colored tables (`NO_COL
 - `mailbox clear`: a confirmation; without a terminal it needs `--yes`.
 
 Without a terminal (a script, a pipe, `--json`) `prbar` never asks. Commands that post, push or approve
-(`review publish`, `respond push`, `ci push`, `respond reply-only`, `merge`, `slack test`, `update`) and `mailbox clear` **need `--yes`**; without it they exit with 4.
+(`review publish`, `respond push`, `ci push`, `respond reply-only`, `respond post-reply`, `merge`, `slack test`, `update`) and `mailbox clear` **need `--yes`**; without it they exit with 4.
 
 `--wait` prints progress to stderr. Ctrl-C cancels the job in the app too and exits with 130.
 

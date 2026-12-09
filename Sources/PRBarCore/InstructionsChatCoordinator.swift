@@ -160,7 +160,7 @@ public final class InstructionsChatCoordinator: ObservableObject {
         guard turnID == id, stopping != id else { return }
         switch event {
         case .text(let text): partialText = partialText.isEmpty ? text : partialText + "\n\n" + text
-        case .toolUse: break
+        case .toolUse, .permissionDenied: break
         case .agentStarted: activity = "Claude is thinking…"
         }
     }

@@ -79,6 +79,12 @@ export function tabCount(home: RemoteHome | null, tab: HomeTab): number {
   return homeSections(home, tab).filter((s) => !s.quiet).reduce((n, s) => n + s.rows.length, 0);
 }
 
+/** Spec AR.4: la línea de una fila de Updated Since My Review cuando el autor contestó (los commits solos no suman línea). */
+const UPDATE_REASON_TEXT: Record<string, string> = {
+  authorReplied: "Author replied · no new commits",
+  both: "New commits · author replied",
+};
+
 interface RowParts {
   leading: PRRowVM["leading"];
   status?: PRStatusLine;
@@ -98,7 +104,9 @@ function rowParts(store: AppStore, home: RemoteHome, { pr, section }: RowData): 
       return { leading: { kind: "avatar", person: author },
                action: { kind: "comments", label: comments === undefined ? "Review Ready" : count(comments, "comment") } };
     }
-    return { leading: { kind: "avatar", person: author }, action: { kind: "review", label: "Review" } };
+    const replied = UPDATE_REASON_TEXT[pr.updateReason ?? ""];
+    return { leading: { kind: "avatar", person: author }, action: { kind: "review", label: "Review" },
+             ...(replied ? { status: { kind: "replied", text: replied } } : {}) };
   }
   if (section === null) {
     const entry = home.ci.find((c) => c.pr === pr.id);

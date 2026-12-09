@@ -85,6 +85,22 @@ struct FeedbackLabel: View {
     }
 }
 
+/// "Author replied · no new commits" en Updated Since My Review (spec AR.4). Solo cuando el autor contestó: los commits
+/// nuevos solos son lo de siempre y no suman línea.
+struct UpdateReasonLabel: View {
+    let reason: ReviewUpdateReason
+
+    /// El texto de la fila, o nil si no se muestra.
+    static func text(for item: ClassifiedPR) -> String? {
+        item.updateReason.flatMap { $0.authorReplied ? $0.title : nil }
+    }
+
+    var body: some View {
+        Label(reason.title, systemImage: "text.bubble")
+            .foregroundStyle(.secondary)
+    }
+}
+
 struct SectionHeader: View {
     let title: String
     var subtitle: String?

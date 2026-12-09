@@ -50,6 +50,8 @@ public protocol RespondActions: AnyObject {
     /// "Push Anyway": solo si el último push quedó frenado porque fallaron los tests de antes del push.
     func respondPushAnyway(pr: String, wait: Bool, mode: RespondMode?, events: CommandEventSink) async throws -> RespondInfo
     func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo
+    /// Spec HR.2: "Post Reply Anyway" de una respuesta retenida (`item`: número o id), con `text` si viene.
+    func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo
     func respondCancel(pr: String) throws
     func respondDismiss(pr: String) throws
 }

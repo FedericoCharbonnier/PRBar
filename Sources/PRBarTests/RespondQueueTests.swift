@@ -526,6 +526,58 @@ enum RespondQueueTests {
             try expectEqual(Set(try h.saved(1).posted.keys), ["thread:A", "thread:B"])
             try expectEqual(try h.saved(1).errorMessage, nil)
         },
+        TestCase("respond queue: la respuesta de un fix fallido queda retenida; postHeldReply la publica con el texto editado (spec HR.2)") { @MainActor in
+            let h = try Harness()
+            try await h.toReady(1)
+            var selections = bothSelected
+            selections["thread:A"]?.replyText = "Ya agregué la variable."
+            h.queue.implement(prID: prID(1), selections: selections)
+            try await h.events.wait(for: [.started("implement:\(prID(1))")])
+            let failed = RespondResult(items: [ItemResult(id: "thread:A", status: .failed, commit: nil,
+                                                          summary: "Claude Code’s permission settings block .env.example")],
+                                       diffStat: "", tests: nil)
+            h.pipeline.completeImplementation(prID(1), .success(failed))
+            try await h.events.wait(for: reached(1, "readyToPush"))
+            h.queue.publish(prID: prID(1))
+            try await h.events.wait(for: reached(1, "done"))
+            try expectEqual(h.pipeline.api.posts, [postB])
+            guard case .done(let done)? = h.queue.phases[prID(1)] else { throw TestFailure(description: "esperaba .done") }
+            try expectEqual(RespondHeldReplies.held(done).map(\.reason), ["Fix failed: Claude Code’s permission settings block .env.example"])
+
+            // Vacío: no se publica nada.
+            _ = try await expectThrows { _ = try await h.queue.postHeldReply(prID: prID(1), itemID: "thread:A", text: "  ") }
+            let reply = try await h.queue.postHeldReply(prID: prID(1), itemID: "thread:A", text: "No pude: lo cambio a mano.")
+            try expectEqual(reply.id, "thread:A")
+            try expectEqual(h.pipeline.api.posts, [postB, .reply(commentID: 101, body: "No pude: lo cambio a mano.")])
+            guard case .done(let after)? = h.queue.phases[prID(1)] else { throw TestFailure(description: "esperaba .done") }
+            try expectEqual(after.posted["thread:A"], reply)
+            try expectEqual(RespondHeldReplies.held(after), [])
+            let saved = try h.saved(1)
+            try expectEqual(saved.posted["thread:A"], reply)
+            try expectEqual(saved.selections["thread:A"]?.replyText, "No pude: lo cambio a mano.")
+            // Ya no está retenida: no se publica dos veces.
+            _ = try await expectThrows { _ = try await h.queue.postHeldReply(prID: prID(1), itemID: "thread:A", text: nil) }
+            try expectEqual(h.pipeline.api.posts.count, 2)
+        },
+        TestCase("respond queue: una implementación fallida y después Fix desmarcado no publica la respuesta escrita antes del fix (spec HR.1)") { @MainActor in
+            let h = try Harness()
+            try await h.toReady(1)
+            var selections = bothSelected
+            selections["thread:A"]?.replyText = "Ya lo agregué."
+            h.queue.implement(prID: prID(1), selections: selections)
+            try await h.events.wait(for: [.started("implement:\(prID(1))")])
+            h.pipeline.completeImplementation(prID(1), .failure(Boom()))
+            try await h.events.wait(for: reached(1, "failed"))
+            try expectEqual(try h.saved(1).attemptedFixes, ["thread:A"])
+            // El usuario desmarca Fix en A y publica solo respuestas: A sigue retenida.
+            selections["thread:A"]?.implement = false
+            h.queue.publishRepliesOnly(prID: prID(1), selections: selections)
+            try await h.events.wait(for: reached(1, "done"))
+            try expectEqual(h.pipeline.api.posts, [postB])
+            guard case .done(let done)? = h.queue.phases[prID(1)] else { throw TestFailure(description: "esperaba .done") }
+            try expectEqual(RespondHeldReplies.held(done).map(\.id), ["thread:A"])
+            try expectEqual(RespondHeldReplies.held(done).first?.reason, "The fix wasn’t made")
+        },
         TestCase("respond queue: publishRepliesOnly va de ready a done sin push ni commits") { @MainActor in
             let h = try Harness()
             try await h.toReady(1)

@@ -7,7 +7,8 @@ struct RespondGroup: ParsableCommand {
         commandName: "respond", abstract: "Respond to the feedback on your PRs with Claude.",
         discussion: "prbar respond <pr> analyzes the unresolved comments. Comments are numbered like in PRBar’s Respond tab.",
         subcommands: [RespondStart.self, RespondShow.self, RespondSelect.self, RespondImplement.self, RespondTest.self,
-                      RespondDiffCommand.self, RespondPush.self, RespondReplyOnly.self, RespondCancel.self, RespondDismiss.self],
+                      RespondDiffCommand.self, RespondPush.self, RespondReplyOnly.self, RespondPostReply.self, RespondCancel.self,
+                      RespondDismiss.self],
         defaultSubcommand: RespondStart.self)
 }
 
@@ -31,7 +32,8 @@ enum RespondRender {
         output.line()
         output.line("\(info.fixes) fix\(info.fixes == 1 ? "" : "es") · \(info.replies) repl\(info.replies == 1 ? "y" : "ies") in \(info.language ?? "English")")
         output.table(["#", "Fix", "Reply", "Reviewer", "Location", "Claude"], info.items.map { item in
-            ["\(item.number)", item.implement ? "✓" : "·", item.postedURL != nil ? "posted" : item.reply ? "✓" : "·",
+            ["\(item.number)", item.implement ? "✓" : "·",
+             item.postedURL != nil ? "posted" : item.heldReason != nil ? "held" : item.reply ? "✓" : "·",
              item.reviewer, item.location + (item.outdated ? " (outdated)" : ""), Render.truncate(item.assessment, 50)]
         })
         if full {
@@ -44,6 +46,7 @@ enum RespondRender {
                 if item.implement { output.line("Fix plan: \(item.fixPlan)") }
                 if item.reply { output.line("Reply: \(item.replyText.isEmpty ? "(only “Fixed in …”)" : item.replyText)") }
                 if let url = item.postedURL { output.line("Posted: \(url.absoluteString)") }
+                if let reason = item.heldReason { output.line(output.paint("Held: \(reason)", .yellow)) }
             }
         }
         if !info.commits.isEmpty {
@@ -65,6 +68,10 @@ enum RespondRender {
             output.line(output.paint("PRBar didn’t push because the tests failed. Push anyway: prbar respond push \(info.pr) --anyway", .yellow))
         }
         if let error = info.errorMessage, info.phase != "failed" { output.line(output.paint(error, .red)) }
+        if let held = info.heldReplies, held > 0 {
+            output.line(output.paint("\(held == 1 ? "1 reply was" : "\(held) replies were") held because the fix didn’t make a commit. "
+                + "Post anyway: prbar respond post-reply \(info.pr) <n> [--text …]; try the fix again: prbar respond \(info.pr)", .yellow))
+        }
     }
 }
 
@@ -80,8 +87,13 @@ public enum RespondQuestion {
         return "Push \(commits) commit\(commits == 1 ? "" : "s") to \(info.headRef ?? "?") and post \(replies) as @\(account)?"
     }
 
+    /// Spec HR.2: lo mismo que pregunta "Post Reply Anyway" en la ventana.
+    public static func postReply(_ info: RespondInfo, reason: String) -> String {
+        "Post this reply to \(info.pr) as @\(info.account ?? "?")? It was held: \(reason)."
+    }
+
     public static func replyOnly(_ info: RespondInfo) -> String {
-        "Post \(info.replies == 1 ? "1 reply" : "\(info.replies) replies") to \(info.pr) as @\(info.account ?? "?")? Nothing is pushed."
+        "Post \(info.pendingReplies == 1 ? "1 reply" : "\(info.pendingReplies) replies") to \(info.pr) as @\(info.account ?? "?")? Nothing is pushed."
     }
 }
 
@@ -263,6 +275,32 @@ struct RespondReplyOnly: RemoteCommand {
 
     func appCommand(confirmed: Bool) -> AppCommand { .respondReplyOnly(pr: pr, confirmed: confirmed, wait: wait) }
     func render(_ result: JSONValue, _ output: Output) throws { RespondRender.info(try result.decode(), output) }
+}
+
+/// Spec HR.2: una respuesta retenida (su fix no hizo commit) se publica igual, quizás con otro texto.
+struct RespondPostReply: RemoteCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "post-reply", abstract: "Post a reply PRBar held because its fix didn’t make a commit.",
+        discussion: "To try the fix again instead, analyze the PR again: prbar respond <pr>.")
+    @Argument(help: prHelp) var pr: String
+    @Argument(help: "The comment: its number or id (thread:…).") var item: String
+    @Option(help: "Post this text instead of the held one.") var text: String?
+    @OptionGroup var global: GlobalOptions
+
+    func confirmation(_ connection: AppConnection, _ output: Output) throws -> String? {
+        let info: RespondInfo = try connection.run(.respondShow(pr: pr)).decode()
+        guard let held = info.items.first(where: { "\($0.number)" == item || $0.id == item }), let reason = held.heldReason else {
+            throw CommandFailure(.invalidState, "The reply to \(item) isn’t held. See prbar respond show \(info.pr).")
+        }
+        return RespondQuestion.postReply(info, reason: reason)
+    }
+
+    func appCommand(confirmed: Bool) -> AppCommand { .respondPostReply(pr: pr, item: item, text: text, confirmed: confirmed) }
+    func render(_ result: JSONValue, _ output: Output) throws {
+        let info: RespondInfo = try result.decode()
+        let posted = info.items.first { "\($0.number)" == item || $0.id == item }?.postedURL
+        output.line(posted.map { "Posted: \($0.absoluteString)" } ?? "Posted.")
+    }
 }
 
 struct RespondCancel: RemoteCommand {

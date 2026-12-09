@@ -109,6 +109,12 @@ struct PRRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                if let reason = item.updateReason, reason.authorReplied {
+                    UpdateReasonLabel(reason: reason)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 if item.category == .readyToMerge {
                     MergeStatusLabel(availability: model.mergeOptions(item).availability)
                         .font(.subheadline)
@@ -241,6 +247,7 @@ struct PRRowView: View {
             let feedback = ActionClassifier.newFeedback(pr, me: item.account)
             parts.append(FeedbackLabel.text(for: feedback))
         }
+        if let reason = UpdateReasonLabel.text(for: item) { parts.append(reason) }
         if item.category == .readyToMerge {
             parts.append(MergeStatusLabel.text(for: model.mergeOptions(item).availability))
         }

@@ -14,6 +14,29 @@ enum ClaudeStreamTests {
             try expectEqual(parser.consume(readLine), nil)
             try expectEqual(parser.consume(taskLine), .agentStarted(total: 2))
         },
+        TestCase("claude stream: las negaciones de la configuración de permisos, una vez por herramienta y archivo (spec HR.3)") {
+            var parser = ClaudeStreamParser()
+            let read = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/w/.env.example"}}]}}"#
+            try expectEqual(parser.consumeAll(read), [.toolUse(name: "Read", detail: "/w/.env.example")])
+            let denied = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"Permission to read /w/.env.example has been denied."}]}}"#
+            try expectEqual(parser.consumeAll(denied), [.permissionDenied(tool: "Read", target: "/w/.env.example")])
+            // Otro mensaje, en bloques de texto, sin tool_use conocido.
+            let settings = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t9","is_error":true,"content":[{"type":"text","text":"Claude requested permissions to edit /w/.env which is denied by your permission settings"}]}]}}"#
+            try expectEqual(parser.consumeAll(settings), [.permissionDenied(tool: "?", target: nil)])
+            let system = #"{"type":"system","subtype":"permission_denied","tool_name":"Edit","tool_input":{"file_path":"/w/.env"}}"#
+            try expectEqual(parser.consumeAll(system), [.permissionDenied(tool: "Edit", target: "/w/.env")])
+            try expectEqual(parser.consumeAll(system), [])   // repetida
+            let result = #"{"type":"result","subtype":"success","is_error":false,"result":"","permission_denials":[{"tool_name":"Read","tool_use_id":"t1","tool_input":{"file_path":"/w/.env.example"}},{"tool_name":"Write","tool_use_id":"t5","tool_input":{"file_path":"/w/b"}}]}"#
+            try expectEqual(parser.consumeAll(result), [.permissionDenied(tool: "Write", target: "/w/b")])
+            try expect(parser.result != nil)
+            // Un error cualquiera no es una negación.
+            let other = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"File does not exist."}]}}"#
+            try expectEqual(parser.consumeAll(other), [])
+            try expectEqual(ClaudeStreamParser.deniedTarget(in: "Permission to edit src/a b.swift has been denied."), "src/a b.swift")
+            // La salida de un comando que dice esas frases no es una negación.
+            _ = parser.consumeAll(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"npm test"}}]}}"#)
+            try expectEqual(parser.consumeAll(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","is_error":true,"content":"denied by your permission settings"}]}}"#), [])
+        },
         TestCase("claude stream: ignora líneas que no son JSON o eventos de sistema") {
             var parser = ClaudeStreamParser()
             try expectEqual(parser.consume("not json"), nil)

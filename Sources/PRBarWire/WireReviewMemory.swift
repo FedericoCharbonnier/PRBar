@@ -3,7 +3,8 @@ import Foundation
 /// What Claude says about a comment PRBar posted in an earlier review of the PR (spec RM.4). Lenient: an unknown value
 /// is `unclear`.
 public enum PreviousStatus: String, Codable, Sendable, CaseIterable {
-    case fixed, notFixed, partially, unclear
+    /// `answeredValid` (spec AR.6): not fixed in the code, but the PR's author answered with an argument Claude finds valid.
+    case fixed, notFixed, partially, unclear, answeredValid
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -16,6 +17,7 @@ public enum PreviousStatus: String, Codable, Sendable, CaseIterable {
         case .notFixed: "Not fixed"
         case .partially: "Partially"
         case .unclear: "Unclear"
+        case .answeredValid: "Answered"
         }
     }
 }

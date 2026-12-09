@@ -21,7 +21,7 @@ export interface MacInfo {
 // ---------- Home ----------
 
 export type PRStateIcon = "feedback" | "ready" | "failing";
-export type PRStatusKind = "agents" | "changes" | "approved" | "failed";
+export type PRStatusKind = "agents" | "changes" | "approved" | "failed" | "replied";
 
 export interface PRStatusLine {
   /** agents = violeta `terminal`, changes = naranja, approved = verde, failed = rojo. */
@@ -208,7 +208,7 @@ export interface PreviousCommentVM {
   id: string;
   /** "src/auth/session.ts:88". */
   location: string;
-  status: "fixed" | "notFixed" | "partially" | "unclear";
+  status: "fixed" | "notFixed" | "partially" | "unclear" | "answeredValid";
   /** "Not fixed". */
   statusLabel: string;
   note: string;

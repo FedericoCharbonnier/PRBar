@@ -618,7 +618,8 @@ struct RespondRunView: View {
                      : isConflicts ? "Checking the PR again and pushing to \(draft.headRef)…"
                      : "Pushing to \(draft.headRef) and posting the replies…")
         case .done(let record):
-            RespondDoneView(record: record, close: close)
+            RespondDoneView(model: model, record: record, close: close,
+                            retry: isCI || isConflicts ? nil : currentItem.map { item in { model.discardAndRestartRespond(item, mode: .feedback) } })
         case .superseded:
             // No debería verse: `RespondPane` sigue el registro actual.
             message(icon: "arrow.triangle.2.circlepath", title: "There’s a Newer Analysis of This PR",
@@ -907,7 +908,7 @@ struct RespondRunView: View {
                         DependencyChangesBanner(paths: dependencies)
                     }
                     commitsSection(result)
-                    if !isCI && !isConflicts { repliesSection() }
+                    if !isCI && !isConflicts { repliesSection(result) }
                     // Diff · Tests · Log. Abre en Diff: el diff completo se ve antes de correr los tests o pushear.
                     outputSection(result)
                 }
@@ -1053,14 +1054,16 @@ struct RespondRunView: View {
 
     private func reviewFooter(_ result: RespondResult) -> some View {
         let commits = RespondCounts.commits(result)
-        let pending = record.map(RespondCounts.pendingReplies) ?? 0
+        let pending = record.map { RespondCounts.pendingReplies($0) } ?? 0
         let pushed = record?.pushed == true
         let title: String = if isCI || isConflicts {
             "Push"
         } else if pushed {
             "Retry Pending Replies"
         } else if commits == 0 {
-            pending == 1 ? "Post 1 Reply" : "Post \(pending) Replies"
+            // Spec HR.2: todo retenido: termina la corrida (la tarjeta de retenidas está en el final).
+            pending == 0 && record.map({ !RespondHeldReplies.held($0).isEmpty }) == true ? "Finish"
+                : pending == 1 ? "Post 1 Reply" : "Post \(pending) Replies"
         } else {
             "Push & Reply"
         }
@@ -1197,9 +1200,18 @@ struct RespondRunView: View {
 
     /// The replies the push will post, as the window and the chat left them (highlighted when the chat changed them).
     @ViewBuilder
-    private func repliesSection() -> some View {
+    private func repliesSection(_ result: RespondResult) -> some View {
         let items = draft.items.filter { chat.selections[$0.id]?.reply == true }
+        let held = record.map { RespondHeldReplies.held($0).count } ?? 0
         if !items.isEmpty {
+            if held > 0 {
+                Label(held == 1 ? "1 reply will be held: its fix didn’t make a commit. You can post it after pushing."
+                      : "\(held) replies will be held: their fixes didn’t make a commit. You can post them after pushing.",
+                      systemImage: "pause.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(Theme.orangeText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             section("Replies to post (\(items.count))") {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Divider() }
@@ -1209,6 +1221,13 @@ struct RespondRunView: View {
                             .font(.callout)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
+                        // Spec HR.1: su fix no hizo commit, así que no sale con el push.
+                        if let reason = RespondHeldReplies.reason(item: item, selection: chat.selections[item.id], result: result) {
+                            Label("Won’t be posted: \(reason)", systemImage: "pause.circle.fill")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.orangeText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
@@ -1660,8 +1679,11 @@ private struct TestsSection: View {
 
 /// Estado final: lo que se pusheó y las respuestas publicadas, con sus links.
 private struct RespondDoneView: View {
+    @ObservedObject var model: AppModel
     let record: RespondRecord
     let close: (() -> Void)?
+    /// "Retry Fix" de las respuestas retenidas (spec HR.2); nil fuera de Respond.
+    let retry: (() -> Void)?
 
     private var commits: Int { record.result.map(RespondCounts.commits) ?? 0 }
 
@@ -1675,6 +1697,9 @@ private struct RespondDoneView: View {
                 .font(.title.weight(.semibold))
             Text(summary).font(.callout).foregroundStyle(.secondary)
             RespondRepliesList(record: record)
+                .frame(maxWidth: 520)
+                .padding(.top, 8)
+            HeldRepliesCard(model: model, record: record, retry: retry)
                 .frame(maxWidth: 520)
                 .padding(.top, 8)
             HStack(spacing: 8) {
@@ -1704,7 +1729,9 @@ private struct RespondDoneView: View {
                 + (byHand == 0 ? "" : " · \(byHand) file\(byHand == 1 ? "" : "s") to resolve by hand")
         }
         let replies = record.posted.count
-        let posted = replies == 1 ? "1 reply posted" : "\(replies) replies posted"
+        let held = RespondHeldReplies.held(record).count
+        let posted = (replies == 1 ? "1 reply posted" : "\(replies) replies posted")
+            + (held == 0 ? "" : " · \(held) held")
         guard record.pushed, commits > 0 else { return posted }
         return "Pushed ✓ · \(commits) commit\(commits == 1 ? "" : "s") · \(posted)"
     }

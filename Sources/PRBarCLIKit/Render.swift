@@ -14,6 +14,13 @@ enum Render {
         return single.count <= limit ? single : String(single.prefix(max(limit - 1, 0))) + "…"
     }
 
+    /// La columna Section de `prbar prs`: la sección y, si el autor respondió después de mi review, "(author replied)"
+    /// (spec AR.4).
+    static func section(_ pr: PRInfo) -> String {
+        let section = pr.section?.title ?? pr.category
+        return pr.updateReason?.authorReplied == true ? "\(section) (author replied)" : section
+    }
+
     /// Spec LP.5: "Now: <step> (<time>)" while the job runs.
     static func now(_ activity: JobActivity?, _ output: Output, at date: Date = Date()) {
         guard let activity else { return }

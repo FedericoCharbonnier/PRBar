@@ -16,6 +16,7 @@ enum ReviewRender {
         var header = "\(info.pr) · \(info.phase)"
         if let detail = info.detail, info.phase != "failed" { header += " (\(detail))" }
         output.line(output.paint(header, .bold))
+        if let reason = info.updateReason { output.line("Updated since your review: \(reason.title)") }
         Render.now(info.activity, output)
         if info.phase == "failed", let detail = info.detail { output.line(output.paint(detail, .red)) }
         if let log = info.logPath { output.line("Log: \(log)") }
@@ -28,8 +29,11 @@ enum ReviewRender {
         if let previous = info.previous, !previous.isEmpty {
             output.line()
             let fixed = previous.filter { $0.status == .fixed }.count
+            let answered = previous.filter { $0.status == .answeredValid }.count
             let since = info.reviewedSince.map { " at \($0.prefix(7))" } ?? ""
-            output.line(output.paint("Previous comments", .bold) + " · reviewed before\(since) · \(fixed) fixed · \(previous.count - fixed) pending")
+            let answeredText = answered > 0 ? " · \(answered) answered" : ""
+            output.line(output.paint("Previous comments", .bold)
+                + " · reviewed before\(since) · \(fixed) fixed\(answeredText) · \(previous.count - fixed - answered) pending")
             output.table(["", "Status", "GitHub", "Location", "Note"], previous.map { comment in
                 [comment.id, comment.status.title, github(comment), comment.location, Render.truncate(comment.note, 60)]
             })

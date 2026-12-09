@@ -71,7 +71,7 @@ struct PreviousCommentsSection: View {
 
     private func color(_ status: PreviousStatus) -> Color {
         switch status {
-        case .fixed: Theme.green
+        case .fixed, .answeredValid: Theme.green
         case .notFixed: Theme.red
         case .partially: Theme.orange
         case .unclear: Color.secondary

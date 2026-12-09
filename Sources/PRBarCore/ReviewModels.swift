@@ -229,7 +229,7 @@ public enum ReviewSchemas {
         "required":["id","status","note"],
         "properties":{
           "id":{"type":"string"},
-          "status":{"type":"string","enum":["fixed","notFixed","partially","unclear"]},
+          "status":{"type":"string","enum":["fixed","notFixed","partially","unclear","answeredValid"]},
           "note":{"type":"string"}}}}}}
     """
 

@@ -226,7 +226,8 @@ extension NotificationPlanner {
         /// Terminaron los fixes: `commits` commits para revisar antes de pushear.
         case fixesReady(commits: Int)
         /// Se publicaron las respuestas (`pushed`: también se pushearon fixes).
-        case published(replies: Int, pushed: Bool)
+        /// `held`: respuestas retenidas porque su fix no hizo commit (spec HR.2).
+        case published(replies: Int, pushed: Bool, held: Int = 0)
         case failed
         /// Fix CI (spec K.6.7): Claude's fix is ready to review (`commits == 0`: it changed nothing).
         case ciFixReady(commits: Int)
@@ -259,10 +260,12 @@ extension NotificationPlanner {
         case .fixesReady(let commits):
             (title, key) = ("Fixes Ready to Review", "fixes")
             body = commits == 0 ? "\(ref): Claude made no changes" : "\(ref): \(commits) unpushed commit\(commits == 1 ? "" : "s")"
-        case .published(let replies, let pushed):
+        case .published(let replies, let pushed, let held):
             (title, key) = ("Replies Posted", "published")
             let answers = "\(replies) repl\(replies == 1 ? "y" : "ies") posted"
-            body = pushed ? "\(ref): fixes pushed and \(answers)" : "\(ref): \(answers)"
+            let heldText = held == 0 ? "" : held == 1 ? "; 1 reply held: its fix didn’t make a commit"
+                : "; \(held) replies held: their fixes didn’t make a commit"
+            body = (pushed ? "\(ref): fixes pushed and \(answers)" : "\(ref): \(answers)") + heldText
         case .failed:
             (title, key) = ("Couldn't Respond", "failed")
             body = "\(ref): open PRBar to see the error."

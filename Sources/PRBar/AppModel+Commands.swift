@@ -276,6 +276,7 @@ extension AppModel: ReviewActions {
             info = ReviewInfo(prID: prID, phase: phase)
         }
         info.activity = reviews.activity[prID]
+        info.updateReason = prStore.snapshot?.items.first { $0.id == prID }?.updateReason
         return info
     }
 
@@ -657,6 +658,23 @@ extension AppModel: RespondActions {
         return respondInfo(id)
     }
 
+    /// Spec HR.2: publica una respuesta retenida (su fix no hizo commit), como "Post Reply Anyway" de la ventana.
+    func respondPostReply(pr: String, item: String, text: String?) async throws -> RespondInfo {
+        let id = try resolvePRID(pr)
+        let record = try respondRecord(id)
+        let itemID = try respondItemID(item, in: record.draft)
+        try throwIfChatting(id)
+        guard RespondHeldReplies.held(record).contains(where: { $0.id == itemID }) else {
+            throw CommandFailure(.invalidState, "The reply to \(item) isn’t held: it was posted already, or it doesn’t wait for a fix.")
+        }
+        do {
+            try await postHeldReply(prID: id, itemID: itemID, text: text)
+        } catch PRBarError.respond(let message) {
+            throw CommandFailure(.invalidState, message)
+        }
+        return respondInfo(id)
+    }
+
     func respondReplyOnly(pr: String, wait: Bool, events: CommandEventSink) async throws -> RespondInfo {
         let id = try resolvePRID(pr)
         let record = try respondRecord(id)
@@ -667,8 +685,9 @@ extension AppModel: RespondActions {
         case .ready?, .failed?: break
         default: throw CommandFailure(.invalidState, "\(id) can’t post replies now (\(respond.phases[id]?.cliName ?? "none")).")
         }
-        guard RespondCounts.plannedReplies(record.draft, respondSelections(for: record.draft)) > 0 else {
-            throw CommandFailure(.invalidState, "No replies to post. Use `prbar respond select \(id) <n> --reply …`.")
+        // Lo que sale de verdad: sin las respuestas de un fix que no se hizo (spec HR.1).
+        guard RespondCounts.pendingReplies(record, selections: respondSelections(for: record.draft)) > 0 else {
+            throw CommandFailure(.invalidState, "No replies to post. Use `prbar respond select \(id) <n> --reply …` (a reply whose fix wasn’t made isn’t posted).")
         }
         try throwIfChatting(id)
         publishRespondReplies(prID: id)

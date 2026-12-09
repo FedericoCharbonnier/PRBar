@@ -178,6 +178,7 @@
 .previous--notFixed .previous__status { color: var(--red); }
 .previous--partially .previous__status { color: var(--orange); }
 .previous--unclear .previous__status { color: var(--fg2); }
+.previous--answeredValid .previous__status { color: var(--green); }
 .previous__github { font-size: 13px; color: var(--fg2); }
 .previous__text summary { font-size: 13px; color: var(--fg2); cursor: pointer; }
 .recommendation { display: flex; gap: 6px; align-items: center; margin: 8px 16px; font-size: 14px; color: var(--fg2); }

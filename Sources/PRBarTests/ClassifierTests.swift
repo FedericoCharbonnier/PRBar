@@ -44,6 +44,54 @@ enum ClassifierTests {
         TestCase("classifier: comenté y hubo commit después → actualizado") {
             try expectEqual(classify(makePR(lastCommit: 20, reviews: [review("me", .commented, at: 10)])), .updatedSinceMyReview)
         },
+        TestCase("classifier: comentario general del autor después de mi review, sin commit → actualizado (author replied)") {
+            let pr = makePR(lastCommit: 5, reviews: [review("me", .commented, at: 10)], comments: [comment("juan", at: 20)])
+            try expectEqual(classify(pr), .updatedSinceMyReview)
+            try expectEqual(ActionClassifier.reviewUpdateReason(pr, me: "me"), .authorReplied)
+        },
+        TestCase("classifier: respuesta del autor en un hilo (review COMMENTED suya) → actualizado (author replied)") {
+            let pr = makePR(lastCommit: 5, reviews: [review("me", .changesRequested, at: 10), review("Juan", .commented, at: 15)])
+            try expectEqual(classify(pr), .updatedSinceMyReview)
+            try expectEqual(ActionClassifier.reviewUpdateReason(pr, me: "me"), .authorReplied)
+        },
+        TestCase("classifier: review propia del autor con cuerpo → actualizado (author replied)") {
+            let pr = makePR(lastCommit: 5, reviews: [review("me", .commented, at: 10), review("juan", .changesRequested, at: 12)])
+            try expectEqual(ActionClassifier.reviewUpdateReason(pr, me: "me"), .authorReplied)
+        },
+        TestCase("classifier: bots, mis comentarios y otros reviewers no cuentan como respuesta del autor") {
+            let pr = makePR(lastCommit: 5, reviews: [review("me", .commented, at: 10), review("ana", .commented, at: 12),
+                                                     review("juan", .commented, at: 13, bot: true)],
+                            comments: [comment("me", at: 20), comment("ci-bot", at: 21, bot: true), comment("ana", at: 22)])
+            try expectEqual(classify(pr), .other)
+            try expectEqual(ActionClassifier.reviewUpdateReason(pr, me: "me"), nil)
+        },
+        TestCase("classifier: un PR de un bot no cuenta sus propios comentarios") {
+            let pr = makePR(author: "dependabot", lastCommit: 5, reviews: [review("me", .commented, at: 10)],
+                            comments: [comment("dependabot", at: 20, bot: true)])
+            try expectEqual(classify(pr, watching: ["dependabot"]), .other)
+        },
+        TestCase("classifier: commit nuevo y respuesta del autor → both; solo commit → newCommits") {
+            let both = makePR(lastCommit: 20, reviews: [review("me", .commented, at: 10)], comments: [comment("juan", at: 15)])
+            try expectEqual(classify(both), .updatedSinceMyReview)
+            try expectEqual(ActionClassifier.reviewUpdateReason(both, me: "me"), .both)
+            let commits = makePR(lastCommit: 20, reviews: [review("me", .commented, at: 10)], comments: [comment("juan", at: 5)])
+            try expectEqual(ActionClassifier.reviewUpdateReason(commits, me: "me"), .newCommits)
+        },
+        TestCase("classifier: respuesta del autor anterior a mi review, o después de aprobar → otros") {
+            let before = makePR(lastCommit: 5, reviews: [review("me", .commented, at: 10)], comments: [comment("juan", at: 8)])
+            try expectEqual(classify(before), .other)
+            let approved = makePR(lastCommit: 5, reviews: [review("me", .approved, at: 10)], comments: [comment("juan", at: 20)])
+            try expectEqual(classify(approved), .other)
+            try expectEqual(ActionClassifier.reviewUpdateReason(approved, me: "me"), nil)
+        },
+        TestCase("classifier: ClassifiedPR.updateReason usa la cuenta como yo y solo en Updated Since My Review") {
+            let pr = makePR(lastCommit: 5, reviews: [review("me", .commented, at: 10)], comments: [comment("juan", at: 20)])
+            try expectEqual(ClassifiedPR(pr: pr, category: .updatedSinceMyReview, account: "me").updateReason, .authorReplied)
+            try expectEqual(ClassifiedPR(pr: pr, category: .toReview, account: "me").updateReason, nil)
+            try expectEqual(ReviewUpdateReason.authorReplied.title, "Author replied · no new commits")
+            try expectEqual(ReviewUpdateReason.both.title, "New commits · author replied")
+            try expectEqual(ReviewUpdateReason.newCommits.title, "New commits")
+        },
         TestCase("classifier: gana mi última review") {
             let pr = makePR(lastCommit: 20, reviews: [review("me", .changesRequested, at: 10), review("me", .approved, at: 30)])
             try expectEqual(classify(pr), .other)

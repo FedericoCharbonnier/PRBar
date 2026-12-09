@@ -246,7 +246,7 @@ extension PRInfo {
                   updatedAt: pr.updatedAt, review: review?.cliName, respond: respond?.cliName, merge: merge?.cliName,
                   mergeError: merge?.message, tab: PopoverTabs.tab(of: item), section: PopoverTabs.section(of: item),
                   authorName: pr.authorName, approvals: pr.approvalCount > 0 ? pr.approvalCount : nil,
-                  changedFiles: pr.changedFiles)
+                  changedFiles: pr.changedFiles, updateReason: item.updateReason)
     }
 }
 
@@ -299,12 +299,12 @@ extension ReviewInfo {
 }
 
 extension RespondItemInfo {
-    public init(number: Int, item: RespondItem, selection: RespondSelection, posted: URL?) {
+    public init(number: Int, item: RespondItem, selection: RespondSelection, posted: URL?, heldReason: String? = nil) {
         self.init(number: number, id: item.id, reviewer: item.feedback.reviewer, location: item.feedback.cliLocation,
                   outdated: item.feedback.isOutdated, thread: item.feedback.comments.map { "\($0.author): \($0.body)" },
                   commentURL: item.feedback.comments.last?.url, assessment: item.assessment, suggested: item.action.rawValue,
                   implement: selection.implement, fixPlan: selection.fixPlan, reply: selection.reply,
-                  replyText: selection.replyText, postedURL: posted)
+                  replyText: selection.replyText, postedURL: posted, heldReason: heldReason)
     }
 }
 
@@ -321,11 +321,13 @@ extension RespondInfo {
         headRef = draft.headRef
         worktree = draft.worktree.path
         language = draft.language.displayName
+        let held = Dictionary(uniqueKeysWithValues: RespondHeldReplies.held(record).map { ($0.id, $0.reason) })
         items = draft.items.enumerated().map { index, item in
             RespondItemInfo(number: index + 1, item: item,
                             selection: selections[item.id] ?? RespondSelection.defaults(for: item),
-                            posted: record.posted[item.id]?.url)
+                            posted: record.posted[item.id]?.url, heldReason: held[item.id])
         }
+        heldReplies = held.isEmpty ? nil : held.count
         fixes = RespondCounts.fixes(draft, selections)
         replies = RespondCounts.plannedReplies(draft, selections)
         if let result = record.result {
@@ -338,7 +340,7 @@ extension RespondInfo {
             oneSidedResolutions = result.oneSidedResolutions
         }
         pushed = record.pushed
-        pendingReplies = RespondCounts.pendingReplies(record)
+        pendingReplies = RespondCounts.pendingReplies(record, selections: selections)
         errorMessage = record.errorMessage
         mode = draft.mode
         ciChecks = draft.ci?.checks

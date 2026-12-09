@@ -52,6 +52,23 @@ describe("home", () => {
     expect(homeSections(null, "review")).toEqual([]);
   });
 
+  it("Updated Since My Review: la fila dice que el autor respondió (spec AR.4); sin el campo, nada", () => {
+    const app = makeApp();
+    const data = topicJSON("home");
+    const base = (data.prs as Record<string, unknown>[])[0]!;
+    (data.prs as Record<string, unknown>[]).push(
+      { ...base, id: "acme/api#401", number: 401, section: "updatedSinceMyReview", review: undefined, updateReason: "authorReplied" },
+      { ...base, id: "acme/api#402", number: 402, section: "updatedSinceMyReview", review: undefined, updateReason: "both" },
+      { ...base, id: "acme/api#403", number: 403, section: "updatedSinceMyReview", review: undefined, updateReason: "newCommits" },
+      { ...base, id: "acme/api#404", number: 404, section: "updatedSinceMyReview", review: undefined });
+    app.transport.setTopic("home", data);
+    const rows = createHomeModel(app).props("review").sections.find((s) => s.id === "updatedSinceMyReview")!.rows;
+    expect(rows.map((r) => r.status)).toEqual([
+      { kind: "replied", text: "Author replied · no new commits" }, { kind: "replied", text: "New commits · author replied" },
+      undefined, undefined]);
+    expect(rows[0]!.action).toEqual({ kind: "review", label: "Review" });
+  });
+
   it("abrir una fila y las acciones mandan lo de la Mac", async () => {
     const app = makeApp();
     const home = createHomeModel(app);
@@ -233,6 +250,27 @@ describe("review", () => {
     view = model.view.value;
     if (view.kind !== "review") throw new Error("review");
     expect(view.props.decision).toBe("approve");
+  });
+
+  it("con memoria: answeredValid se ve como Answered y no cuenta como pendiente (spec AR.6)", () => {
+    const app = makeApp();
+    const model = createReviewModel(app, "acme/api#317");
+    model.open();
+    const data = topicJSON("pr:acme/api#317");
+    data.review = {
+      ...(data.review as Record<string, unknown>),
+      reviewedSince: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      previous: [
+        { id: "P1", location: "src/tax.ts:8", text: "Round it.", status: "answeredValid", note: "Product asked for it.",
+          github: "open", outdated: false },
+        { id: "P2", location: "src/tax.ts:12", text: "Rename.", status: "notFixed", note: "Still there.", github: "open", outdated: false },
+      ],
+    };
+    app.transport.setTopic("pr:acme/api#317", data);
+    const view = model.view.value;
+    if (view.kind !== "review") throw new Error("review");
+    expect(view.props.previous?.header).toBe("Reviewed before at 1a2b3c4 · 0 fixed · 1 answered · 1 pending");
+    expect(view.props.previous?.comments.map((c) => [c.status, c.statusLabel])).toEqual([["answeredValid", "Answered"], ["notFixed", "Not fixed"]]);
   });
 
   it("mientras corre: el paso de la Mac con su tiempo debajo de la fase; sin activity (una Mac vieja), nada", () => {
