@@ -1054,7 +1054,7 @@ struct RespondRunView: View {
 
     private func reviewFooter(_ result: RespondResult) -> some View {
         let commits = RespondCounts.commits(result)
-        let pending = record.map(RespondCounts.pendingReplies) ?? 0
+        let pending = record.map { RespondCounts.pendingReplies($0) } ?? 0
         let pushed = record?.pushed == true
         let title: String = if isCI || isConflicts {
             "Push"
