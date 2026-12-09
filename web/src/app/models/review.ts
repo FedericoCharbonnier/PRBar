@@ -13,13 +13,17 @@ const EVENTS: Record<ReviewDecision, ReviewEvent> = { comment: "COMMENT", reques
 const RUNNING = ["queued", "preparing", "reviewing", "filtering"];
 const DECISION_OF: Record<ReviewEvent, ReviewDecision> = { COMMENT: "comment", REQUEST_CHANGES: "request_changes", APPROVE: "approve" };
 const DECISION_LABEL: Record<ReviewDecision, string> = { comment: "Comment", request_changes: "Request Changes", approve: "Approve" };
-const STATUS_LABEL: Record<PreviousStatus, string> = { fixed: "Fixed", notFixed: "Not fixed", partially: "Partially", unclear: "Unclear" };
+const STATUS_LABEL: Record<PreviousStatus, string> = {
+  fixed: "Fixed", notFixed: "Not fixed", partially: "Partially", unclear: "Unclear", answeredValid: "Answered",
+};
 
-/** "Reviewed before at 1a2b3c4 · 2 fixed · 1 pending" (lo mismo que la Mac). */
+/** "Reviewed before at 1a2b3c4 · 2 fixed · 1 pending" (lo mismo que la Mac; "· 1 answered" solo si hay, spec AR.6). */
 export function previousHeader(previous: PreviousCommentInfo[], since?: string): string {
   const fixed = previous.filter((p) => p.status === "fixed").length;
+  const answered = previous.filter((p) => p.status === "answeredValid").length;
   const at = since ? ` at ${since.slice(0, 7)}` : "";
-  return `Reviewed before${at} · ${fixed} fixed · ${previous.length - fixed} pending`;
+  const answeredText = answered > 0 ? ` · ${answered} answered` : "";
+  return `Reviewed before${at} · ${fixed} fixed${answeredText} · ${previous.length - fixed - answered} pending`;
 }
 
 export type ReviewView =

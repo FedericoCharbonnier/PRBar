@@ -252,6 +252,27 @@ describe("review", () => {
     expect(view.props.decision).toBe("approve");
   });
 
+  it("con memoria: answeredValid se ve como Answered y no cuenta como pendiente (spec AR.6)", () => {
+    const app = makeApp();
+    const model = createReviewModel(app, "acme/api#317");
+    model.open();
+    const data = topicJSON("pr:acme/api#317");
+    data.review = {
+      ...(data.review as Record<string, unknown>),
+      reviewedSince: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      previous: [
+        { id: "P1", location: "src/tax.ts:8", text: "Round it.", status: "answeredValid", note: "Product asked for it.",
+          github: "open", outdated: false },
+        { id: "P2", location: "src/tax.ts:12", text: "Rename.", status: "notFixed", note: "Still there.", github: "open", outdated: false },
+      ],
+    };
+    app.transport.setTopic("pr:acme/api#317", data);
+    const view = model.view.value;
+    if (view.kind !== "review") throw new Error("review");
+    expect(view.props.previous?.header).toBe("Reviewed before at 1a2b3c4 · 0 fixed · 1 answered · 1 pending");
+    expect(view.props.previous?.comments.map((c) => [c.status, c.statusLabel])).toEqual([["answeredValid", "Answered"], ["notFixed", "Not fixed"]]);
+  });
+
   it("mientras corre: el paso de la Mac con su tiempo debajo de la fase; sin activity (una Mac vieja), nada", () => {
     const app = makeApp();
     const model = createReviewModel(app, "acme/api#317");

@@ -346,7 +346,7 @@ export interface FindingInfo {
 }
 
 /** Lo que Claude dice de un comentario que PRBar publicó en una review anterior (spec RM.4). */
-export type PreviousStatus = "fixed" | "notFixed" | "partially" | "unclear";
+export type PreviousStatus = "fixed" | "notFixed" | "partially" | "unclear" | "answeredValid";
 
 export interface PreviousCommentInfo {
   id: string;

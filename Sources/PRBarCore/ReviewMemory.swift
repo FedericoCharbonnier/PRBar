@@ -11,6 +11,24 @@ public struct PreviousReply: Codable, Equatable, Sendable {
     }
 }
 
+/// Something the PR's author wrote after the last review PRBar posted (spec AR.5): a general comment or the body of a
+/// review of their own. Untrusted text. (Their replies in the previous comments' threads are `PreviousReply`.)
+public struct AuthorReply: Equatable, Sendable {
+    public enum Kind: String, Equatable, Sendable { case comment, review }
+
+    public let author: String
+    public let body: String
+    public let date: Date
+    public let kind: Kind
+
+    public init(author: String, body: String, date: Date, kind: Kind) {
+        self.author = author
+        self.body = body
+        self.date = date
+        self.kind = kind
+    }
+}
+
 /// A comment PRBar posted in an earlier review of the PR, with its thread on GitHub when this review started.
 public struct PreviousComment: Equatable, Sendable {
     /// `P1`, `P2`…: oldest review first, and the window's order inside a review.
@@ -69,9 +87,12 @@ public struct PreviousReview: Equatable, Sendable {
 /// What Claude gets about the PR's earlier reviews (spec RM.3). Nothing here touches GitHub.
 public struct ReviewMemory: Equatable, Sendable {
     public let reviews: [PreviousReview]
+    /// What the PR's author wrote after the last posted review, oldest first (spec AR.5).
+    public let authorReplies: [AuthorReply]
 
-    public init(reviews: [PreviousReview]) {
+    public init(reviews: [PreviousReview], authorReplies: [AuthorReply] = []) {
         self.reviews = reviews
+        self.authorReplies = authorReplies
     }
 
     /// The commit of the last posted review: `since-last-review.diff` starts there.
@@ -91,7 +112,9 @@ public struct ReviewMemory: Equatable, Sendable {
 
     /// nil without records (a first review). `feedback`: the PR's threads, nil if they couldn't be read (every comment
     /// `unknown`). Only what PRBar posted counts (`published`); comments written by hand on GitHub don't.
-    public static func build(records: [ReviewRecord], feedback: PRFeedback?) -> ReviewMemory? {
+    /// `prAuthor`: the PR's author, whose general comments and reviews after the last posted review go in
+    /// `authorReplies` (spec AR.5); nil = none.
+    public static func build(records: [ReviewRecord], feedback: PRFeedback?, prAuthor: String? = nil) -> ReviewMemory? {
         guard !records.isEmpty else { return nil }
         if let feedback { logTruncation(feedback) }
         var next = 1
@@ -125,7 +148,28 @@ public struct ReviewMemory: Equatable, Sendable {
             reviews.append(PreviousReview(recordID: record.id, date: record.finishedAt ?? record.startedAt, action: record.action,
                                           headOid: record.draft.headOid, generalComment: record.generalComment, comments: comments))
         }
-        return ReviewMemory(reviews: reviews)
+        let since = reviews.last?.date ?? .distantPast
+        let replies = feedback.flatMap { feedback in prAuthor.map { authorReplies(feedback, author: $0, since: since) } } ?? []
+        return ReviewMemory(reviews: reviews, authorReplies: replies)
+    }
+
+    /// At most this many author replies go to Claude (the newest).
+    public static let maxAuthorReplies = 20
+
+    /// The author's general comments and review bodies (not empty, not a bot) after `since`, oldest first. A reply in a
+    /// thread is a review without a body: it's skipped here (the previous comment's thread already has it).
+    static func authorReplies(_ feedback: PRFeedback, author: String, since: Date) -> [AuthorReply] {
+        func counts(_ comment: FeedbackComment, at date: Date) -> Bool {
+            !comment.isBot && comment.author.caseInsensitiveCompare(author) == .orderedSame && date > since
+                && !comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let comments = feedback.conversation.compactMap(\.comments.first).filter { counts($0, at: $0.createdAt) }
+            .map { AuthorReply(author: $0.author, body: $0.body, date: $0.createdAt, kind: .comment) }
+        let reviews = feedback.reviews.compactMap { review -> AuthorReply? in
+            guard let comment = review.item.comments.first, counts(comment, at: review.submittedAt) else { return nil }
+            return AuthorReply(author: comment.author, body: comment.body, date: review.submittedAt, kind: .review)
+        }
+        return Array((comments + reviews).sorted { $0.date < $1.date }.suffix(maxAuthorReplies))
     }
 
     /// What `GitHubAPI.reviewFeedback` reads at most: `reviewThreads(first: 100)`, `comments(first: 30)`.
@@ -203,7 +247,23 @@ public enum ReviewMemoryFile {
                 lines.append("")
             }
         }
+        if !memory.authorReplies.isEmpty {
+            lines += [
+                "## Replies from the PR's author since the last review", "",
+                "The PR's author wrote this after the last posted review (general comments and reviews of their own). They may "
+                    + "answer a previous comment with an argument instead of a change: judge whether the argument holds.", "",
+            ]
+            for reply in memory.authorReplies {
+                let kind = reply.kind == .comment ? "general comment" : "review"
+                lines += ["- @\(UntrustedText.singleLine(reply.author, limit: 80)) · \(kind) · \(dateText(reply.date)):",
+                          fenced(truncated(reply.body)), ""]
+            }
+        }
         return lines.joined(separator: "\n")
+    }
+
+    static func truncated(_ text: String) -> String {
+        text.count > maxRepliesLength ? String(text.prefix(maxRepliesLength)) + "\n[… truncated by PRBar]" : text
     }
 
     /// `since-last-review.diff` when that commit is gone (force-push, rebase): one line (spec RM.3.2).

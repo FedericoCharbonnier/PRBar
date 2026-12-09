@@ -25,7 +25,8 @@ extension RecommendedAction {
     /// "2 previous comments fixed, 1 not fixed: a.swift:12; 1 new high finding".
     static func reason(previous: [PreviousCommentStatus], findings: [ReviewFinding]) -> String {
         let groups: [(status: PreviousStatus, label: String, lists: Bool)] = [
-            (.fixed, "fixed", false), (.notFixed, "not fixed", true), (.partially, "partially fixed", true), (.unclear, "unclear", true),
+            (.fixed, "fixed", false), (.answeredValid, "answered", false), (.notFixed, "not fixed", true),
+            (.partially, "partially fixed", true), (.unclear, "unclear", true),
         ]
         var previousParts: [String] = []
         for group in groups {
@@ -58,11 +59,13 @@ extension PreviousCommentStatus {
 
 extension ReviewDraft {
     /// Spec RM.6: "Reviewed before at 1a2b3c4 · 2 fixed · 1 pending"; nil without previous comments. Pending = all that
-    /// isn't fixed (decision 13).
+    /// isn't fixed (decision 13) nor answered with a valid argument ("· 1 answered" only when there is one, spec AR.6).
     public var previousHeader: String? {
         guard !previous.isEmpty else { return nil }
         let fixed = previous.filter { $0.status == .fixed }.count
+        let answered = previous.filter { $0.status == .answeredValid }.count
         let at = reviewedSince.map { " at \($0.prefix(7))" } ?? ""
-        return "Reviewed before\(at) · \(fixed) fixed · \(previous.count - fixed) pending"
+        let answeredText = answered > 0 ? " · \(answered) answered" : ""
+        return "Reviewed before\(at) · \(fixed) fixed\(answeredText) · \(previous.count - fixed - answered) pending"
     }
 }

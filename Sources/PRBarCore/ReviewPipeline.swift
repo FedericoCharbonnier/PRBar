@@ -332,7 +332,7 @@ public struct ReviewPipeline: ReviewPipelineRunning {
             if error is CancellationError || Task.isCancelled { throw CancellationError() }
             AppLog.write("Review memory: couldn’t read the threads of \(pr.repo.fullName)#\(pr.number); previous comments go as unknown: \(error.localizedDescription)")
         }
-        return ReviewMemory.build(records: request.previousReviews, feedback: feedback)
+        return ReviewMemory.build(records: request.previousReviews, feedback: feedback, prAuthor: pr.author)
     }
 
     /// One lock per folder: two repos with the same name (other owners) share `<repo>-<N>-review` in a root.

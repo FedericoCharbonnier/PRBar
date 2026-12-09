@@ -208,7 +208,7 @@ export interface PreviousCommentVM {
   id: string;
   /** "src/auth/session.ts:88". */
   location: string;
-  status: "fixed" | "notFixed" | "partially" | "unclear";
+  status: "fixed" | "notFixed" | "partially" | "unclear" | "answeredValid";
   /** "Not fixed". */
   statusLabel: string;
   note: string;
