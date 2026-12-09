@@ -668,11 +668,10 @@ extension AppModel: RespondActions {
             throw CommandFailure(.invalidState, "The reply to \(item) isn’t held: it was posted already, or it doesn’t wait for a fix.")
         }
         do {
-            try await respond.postHeldReply(prID: id, itemID: itemID, text: text)
+            try await postHeldReply(prID: id, itemID: itemID, text: text)
         } catch PRBarError.respond(let message) {
             throw CommandFailure(.invalidState, message)
         }
-        historyRevision += 1
         return respondInfo(id)
     }
 

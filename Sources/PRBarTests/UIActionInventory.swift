@@ -271,6 +271,12 @@ enum UIActionInventory {
         .init("Respond/RespondPane.swift", "Button", "Implement 1 Fix", 1, .cli(["respond implement"])),
         .init("Respond/RespondPane.swift", "Button", "Analyze Again", 1, .cli(["respond start"])),
         .init("Respond/RespondPane.swift", "Button", "Retry Pending Replies", 1, .cli(["respond reply-only"])),
+        // Respuestas retenidas (spec HR.2)
+        .init("Respond/HeldRepliesCard.swift", "Button", "Posting…", 1, .cli(["respond post-reply"])),   // or "Post Reply Anyway"
+        .init("Respond/HeldRepliesCard.swift", "Button", "Retry Fix", 1, .cli(["respond start"])),
+        .init("Respond/HeldRepliesCard.swift", "ConfirmAlert", #"Post this reply as @\(record.draft.account)?"#, 1, .cli(["respond post-reply"])),
+        .init("Respond/HeldRepliesCard.swift", "TextEditor", "-", 1, .cli(["respond post-reply"])),   // --text
+        .init("Respond/RespondPane.swift", "Component:HeldRepliesCard", "-", 1, .cli(["respond post-reply", "respond start"])),
         .init("Respond/RespondPane.swift", "Button", "Cancel", 1, .cli(["respond cancel"])),   // the tests
         .init("Respond/RespondPane.swift", "Button", "Stop", 2, .cli(["respond cancel", "ci cancel", "conflicts cancel"])),
         .init("Respond/RespondPane.swift", "Button", "Discard", 1, .cli(["respond dismiss", "ci dismiss", "conflicts dismiss"])),
