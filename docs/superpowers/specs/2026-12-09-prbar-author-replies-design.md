@@ -96,6 +96,9 @@ del push (y un push fallido corta todo antes de publicar), un commit que no se p
 Fix CI o un Resolve Conflicts nunca responden (sin cambios). Sin texto propio un fix fallido ya no publicaba nada
 ("Fixed in …" necesita el commit): no hay nada que retener.
 
+Qué ítems "pidieron fix" lo fija el registro al implementar (`RespondRecord.attemptedFixes`): desmarcar Fix después de un
+fix fallido no convierte su respuesta (escrita antes del fix) en una respuesta pura que sale.
+
 Lo retenido **no se guarda**: se deriva del registro (`RespondHeldReplies.held(record)`) con la selección, el resultado y
 lo publicado. Un registro viejo se ve igual. `RespondCounts.pendingReplies` no cuenta las retenidas (el botón "Post N
 Replies"/"Retry Pending Replies" y la pregunta del push dicen la verdad).
@@ -112,10 +115,11 @@ Replies"/"Retry Pending Replies" y la pregunta del push dicen la verdad).
   `RespondItemInfo.heldReason` y `RespondInfo.heldReplies` (opcionales). `prbar respond post-reply <pr> <item> [--text
   <texto>] [--yes]` publica una retenida (con `--text` cambia el texto antes). Reintentar el fix: `prbar respond <pr>`.
   El comando nuevo (`respondPostReply`) es solo de la Mac/CLI (el iPhone no lo tiene: `RemotePolicy` lo niega).
-- **Notificación**: "Replies Posted — repo#N: 2 replies posted; 1 held because its fix failed". El resumen de `done`
+- **Notificación**: "Replies Posted — repo#N: fixes pushed and 2 replies posted; 1 reply held: its fix didn’t make a commit". El resumen de `done`
   dice lo mismo ("· 1 reply held").
 
-`postHeldReply` publica fuera del scheduler (una llamada a la API), no corre si el PR tiene un job, guarda el texto en la
+`postHeldReply` publica fuera del scheduler (una llamada a la API), no corre si el PR tiene un job, y mientras publica
+no arranca otro job, ni el chat, ni se descarta la corrida; guarda el texto en la
 selección y la URL en `posted` en el acto, y actualiza el registro de `done`.
 
 ### HR.3 Permisos de Claude Code
@@ -125,8 +129,9 @@ Si la configuración de permisos del usuario niega una herramienta, el stream de
 read … has been denied" o "… denied by your permission settings", y `permission_denials` en el `result`.
 `ClaudeStreamParser` emite `ClaudeStreamEvent.permissionDenied(tool:target:)` (una vez por herramienta y archivo).
 `FixImplementer` los junta por fix: si el fix termina `failed`/`skipped` (o falla Claude) y hubo negaciones, el ítem
-queda `failed` con el resumen "Claude Code’s permission settings block <archivo>" (rutas relativas al worktree; hasta 3,
-"and N more"). Así el motivo de la respuesta retenida dice qué hacer: editarlo a mano o cambiar la configuración.
+queda `failed` con el resumen "Claude Code’s permission settings block <archivo> (edit it yourself or change the
+settings)" (rutas relativas al worktree, fuera de él solo el nombre; hasta 3, "and N more"). La salida de `Bash` no
+cuenta (un test puede imprimir esas frases). Así el motivo de la respuesta retenida dice qué hacer: editarlo a mano o cambiar la configuración.
 
 ---
 
