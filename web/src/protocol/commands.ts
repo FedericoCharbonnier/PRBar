@@ -403,8 +403,8 @@ export interface ReviewInfo {
   recommendedAction?: RecommendedAction;
   /** Spec LP.5: el paso actual mientras corre (opcional, sin subir la versión del protocolo). */
   activity?: JobActivity;
-  /** Spec HR.1: respuestas retenidas porque su fix no hizo commit. */
-  heldReplies?: number;
+  /** Spec AR.3: por qué el PR está en Updated Since My Review. */
+  updateReason?: ReviewUpdateReason | (string & {});
 }
 
 export interface PublishedReviewInfo {
@@ -494,6 +494,8 @@ export interface RespondInfo {
   currentFile?: string;
   /** Spec LP.5: el paso actual mientras corre (opcional, sin subir la versión del protocolo). */
   activity?: JobActivity;
+  /** Spec HR.1: respuestas retenidas porque su fix no hizo commit. */
+  heldReplies?: number;
 }
 
 export interface RespondDiff {

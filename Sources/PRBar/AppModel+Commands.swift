@@ -685,8 +685,9 @@ extension AppModel: RespondActions {
         case .ready?, .failed?: break
         default: throw CommandFailure(.invalidState, "\(id) can’t post replies now (\(respond.phases[id]?.cliName ?? "none")).")
         }
-        guard RespondCounts.plannedReplies(record.draft, respondSelections(for: record.draft)) > 0 else {
-            throw CommandFailure(.invalidState, "No replies to post. Use `prbar respond select \(id) <n> --reply …`.")
+        // Lo que sale de verdad: sin las respuestas de un fix que no se hizo (spec HR.1).
+        guard RespondCounts.pendingReplies(record, selections: respondSelections(for: record.draft)) > 0 else {
+            throw CommandFailure(.invalidState, "No replies to post. Use `prbar respond select \(id) <n> --reply …` (a reply whose fix wasn’t made isn’t posted).")
         }
         try throwIfChatting(id)
         publishRespondReplies(prID: id)

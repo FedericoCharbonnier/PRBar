@@ -263,7 +263,8 @@ extension NotificationPlanner {
         case .published(let replies, let pushed, let held):
             (title, key) = ("Replies Posted", "published")
             let answers = "\(replies) repl\(replies == 1 ? "y" : "ies") posted"
-            let heldText = held == 0 ? "" : "; \(held == 1 ? "1 reply" : "\(held) replies") held because the fix failed"
+            let heldText = held == 0 ? "" : held == 1 ? "; 1 reply held: its fix didn’t make a commit"
+                : "; \(held) replies held: their fixes didn’t make a commit"
             body = (pushed ? "\(ref): fixes pushed and \(answers)" : "\(ref): \(answers)") + heldText
         case .failed:
             (title, key) = ("Couldn't Respond", "failed")

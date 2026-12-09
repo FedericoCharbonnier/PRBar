@@ -340,7 +340,7 @@ extension RespondInfo {
             oneSidedResolutions = result.oneSidedResolutions
         }
         pushed = record.pushed
-        pendingReplies = RespondCounts.pendingReplies(record)
+        pendingReplies = RespondCounts.pendingReplies(record, selections: selections)
         errorMessage = record.errorMessage
         mode = draft.mode
         ciChecks = draft.ci?.checks

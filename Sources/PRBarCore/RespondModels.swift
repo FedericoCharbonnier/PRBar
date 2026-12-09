@@ -226,9 +226,10 @@ public enum RespondCounts {
     }
 
     /// Respuestas que todavía publicaría `RespondPublisher.postReplies` con este resultado (sin las retenidas, spec HR.1).
-    public static func pendingReplies(_ record: RespondRecord) -> Int {
-        record.draft.items.filter { item in
-            guard let selection = record.selections[item.id], selection.reply, record.posted[item.id] == nil,
+    public static func pendingReplies(_ record: RespondRecord, selections: [String: RespondSelection]? = nil) -> Int {
+        let selections = record.selectionsForReplies(selections)
+        return record.draft.items.filter { item in
+            guard let selection = selections[item.id], selection.reply, record.posted[item.id] == nil,
                   RespondHeldReplies.reason(item: item, selection: selection, result: record.result) == nil else { return false }
             let commit = record.result?.items.first { $0.id == item.id && $0.status == .committed }?.commit
             return RespondPublisher.replyText(selection: selection, commit: commit, repo: record.draft.repo,
@@ -278,8 +279,9 @@ public enum RespondHeldReplies {
     /// resultado, sin error y sin terminar) no hay ninguna: los fixes todavía no corrieron.
     public static func held(_ record: RespondRecord) -> [HeldReply] {
         guard record.result != nil || record.errorMessage != nil || record.finishedAt != nil else { return [] }
+        let selections = record.selectionsForReplies()
         return record.draft.items.compactMap { item in
-            guard record.posted[item.id] == nil, let selection = record.selections[item.id],
+            guard record.posted[item.id] == nil, let selection = selections[item.id],
                   let reason = reason(item: item, selection: selection, result: record.result) else { return nil }
             return HeldReply(id: item.id, reason: reason, text: selection.replyText)
         }

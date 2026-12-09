@@ -36,6 +36,7 @@ struct HeldRepliesCard: View {
                 }
                 if let retry {
                     Button("Retry Fix", action: retry)
+                        .disabled(posting != nil)
                         .help("Analyze the PR again: the comments without a reply come back")
                 }
             }

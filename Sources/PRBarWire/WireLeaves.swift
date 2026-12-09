@@ -934,10 +934,15 @@ public enum PromptIssue: Hashable, Sendable {
 }
 
 /// Por qué un PR que revisé está en Updated Since My Review (spec AR.3): commits nuevos, el autor respondió (comentario
-/// general, respuesta en un hilo o review propia) sin commits, o las dos cosas. Tolerante: un valor desconocido es nil
-/// en quien lo lee como opcional.
+/// general, respuesta en un hilo o review propia) sin commits, o las dos cosas.
 public enum ReviewUpdateReason: String, Codable, Sendable, CaseIterable {
     case newCommits, authorReplied, both
+
+    /// Un valor que no conoce (de un PRBar más nuevo) se lee como `newCommits` (sin línea extra): nunca rompe la lista.
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = ReviewUpdateReason(rawValue: raw) ?? .newCommits
+    }
 
     public var title: String {
         switch self {

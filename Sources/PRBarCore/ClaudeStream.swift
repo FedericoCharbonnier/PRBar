@@ -107,6 +107,8 @@ public struct ClaudeStreamParser: Sendable {
                 let text = Self.text(of: block["content"])
                 guard Self.isPermissionDenial(text) else { continue }
                 let call = (block["tool_use_id"] as? String).flatMap { toolCalls[$0] }
+                // La salida de un comando (tests, etc.) puede contener esas frases: no es una negación.
+                if call?.name == "Bash" { continue }
                 if let event = denial(tool: call?.name ?? "?", target: call?.detail ?? Self.deniedTarget(in: text)) { events.append(event) }
             }
             return events

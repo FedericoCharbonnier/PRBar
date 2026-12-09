@@ -1061,7 +1061,9 @@ struct RespondRunView: View {
         } else if pushed {
             "Retry Pending Replies"
         } else if commits == 0 {
-            pending == 1 ? "Post 1 Reply" : "Post \(pending) Replies"
+            // Spec HR.2: todo retenido: termina la corrida (la tarjeta de retenidas está en el final).
+            pending == 0 && record.map({ !RespondHeldReplies.held($0).isEmpty }) == true ? "Finish"
+                : pending == 1 ? "Post 1 Reply" : "Post \(pending) Replies"
         } else {
             "Push & Reply"
         }
@@ -1200,7 +1202,16 @@ struct RespondRunView: View {
     @ViewBuilder
     private func repliesSection(_ result: RespondResult) -> some View {
         let items = draft.items.filter { chat.selections[$0.id]?.reply == true }
+        let held = record.map { RespondHeldReplies.held($0).count } ?? 0
         if !items.isEmpty {
+            if held > 0 {
+                Label(held == 1 ? "1 reply will be held: its fix didn’t make a commit. You can post it after pushing."
+                      : "\(held) replies will be held: their fixes didn’t make a commit. You can post them after pushing.",
+                      systemImage: "pause.circle.fill")
+                    .font(.callout)
+                    .foregroundStyle(Theme.orangeText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             section("Replies to post (\(items.count))") {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     if index > 0 { Divider() }

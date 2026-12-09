@@ -93,7 +93,7 @@ public enum RespondQuestion {
     }
 
     public static func replyOnly(_ info: RespondInfo) -> String {
-        "Post \(info.replies == 1 ? "1 reply" : "\(info.replies) replies") to \(info.pr) as @\(info.account ?? "?")? Nothing is pushed."
+        "Post \(info.pendingReplies == 1 ? "1 reply" : "\(info.pendingReplies) replies") to \(info.pr) as @\(info.account ?? "?")? Nothing is pushed."
     }
 }
 

@@ -32,6 +32,9 @@ enum CommandResultsTests {
             let old = #"{"account":"fede","additions":10,"author":"juan","baseRef":"develop","category":"updatedSinceMyReview","ci":"success","deletions":2,"headRef":"feature/1","id":"o/r#1","isDraft":false,"number":1,"repo":"o/r","title":"PR 1","updatedAt":"2027-01-15T08:00:00Z","url":"https://github.com/o/r/pull/1"}"#
             let decoded = try CommandProtocol.decoder.decode(PRInfo.self, from: Data(old.utf8))
             try expectEqual(decoded.updateReason, nil)
+            // Un motivo que no conoce (de un PRBar más nuevo) no rompe la lista.
+            let newer = old.replacingOccurrences(of: #""title""#, with: #""updateReason":"somethingNew","title""#)
+            try expectEqual(try CommandProtocol.decoder.decode(PRInfo.self, from: Data(newer.utf8)).updateReason, .newCommits)
             let review = try CommandProtocol.decoder.decode(ReviewInfo.self, from: Data(#"{"pr":"o/r#1","phase":"none","outdated":false,"findings":[]}"#.utf8))
             try expectEqual(review.updateReason, nil)
         },

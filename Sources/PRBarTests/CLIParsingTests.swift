@@ -190,7 +190,7 @@ enum CLIParsingTests {
                 try expectEqual(RespondQuestion.push(info), "Push 1 commit to feature/x and post 2 replies as @me?")
                 info.pushed = true
                 try expectEqual(RespondQuestion.push(info), "Post 2 pending replies as @me?")
-                info.replies = 1
+                info.pendingReplies = 1
                 try expectEqual(RespondQuestion.replyOnly(info), "Post 1 reply to acme/web#2 as @me? Nothing is pushed.")
                 try expectEqual(RespondQuestion.postReply(info, reason: "Fix failed: x"),
                                 "Post this reply to acme/web#2 as @me? It was held: Fix failed: x.")

@@ -78,6 +78,10 @@ extension RespondPushGate {
         }
         if runningTests { return CommandFailure(.invalidState, "Wait for the tests to finish.") }
         if record.pushed && RespondCounts.pendingReplies(record) == 0 {
+            if !RespondHeldReplies.held(record).isEmpty {
+                return CommandFailure(.invalidState, "Everything was pushed; the replies left are held because their fix didn’t make a commit. "
+                    + "Post one anyway with `prbar respond post-reply \(id) <n>`.")
+            }
             return CommandFailure(.invalidState, "Everything was already pushed and posted.")
         }
         let command = pushCommand(record.draft.mode)

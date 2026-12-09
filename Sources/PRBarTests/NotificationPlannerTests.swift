@@ -160,7 +160,7 @@ enum NotificationPlannerTests {
             // Spec HR.2: las retenidas se cuentan.
             let held = NotificationPlanner.respondFinished(
                 prID: "o/r#7", repo: repo, number: 7, event: .published(replies: 2, pushed: true, held: 1), settings: settings)
-            try expectEqual(held?.body, "r#7: fixes pushed and 2 replies posted; 1 reply held because the fix failed")
+            try expectEqual(held?.body, "r#7: fixes pushed and 2 replies posted; 1 reply held: its fix didn’t make a commit")
             let failed = NotificationPlanner.respondFinished(prID: "o/r#7", repo: repo, number: 7, event: .failed, settings: settings)
             try expectEqual(failed?.title, "Couldn't Respond")
         },

@@ -102,7 +102,7 @@ public final class RespondQueue: ObservableObject {
 
     /// A chat turn may start: nothing is running or queued on the PR (implementing, tests, pushing).
     public func canChat(prID: String) -> Bool {
-        jobs[prID] == nil && cancelling[prID] == nil && !runningTests.contains(prID)
+        jobs[prID] == nil && cancelling[prID] == nil && !runningTests.contains(prID) && !postingHeld.contains(prID)
     }
 
     /// The decisions as the window and the chat left them, saved in the record of `draftID`.
@@ -227,6 +227,8 @@ public final class RespondQueue: ObservableObject {
               canStart(prID) else { return }
         record.selections = selections
         record.errorMessage = nil
+        // Spec HR.1: lo que se mandó a arreglar; su respuesta queda retenida mientras el fix no tenga commit.
+        record.attemptedFixes = draft.items.filter { selections[$0.id]?.implement == true }.map(\.id)
         records[prID] = record
         save(record)
         let total = draft.items.filter { selections[$0.id]?.implement == true }.count
@@ -339,7 +341,7 @@ public final class RespondQueue: ObservableObject {
     }
 
     /// PRs publicando una respuesta retenida (`postHeldReply`): no arranca otra a la vez.
-    private var postingHeld: Set<String> = []
+    @Published public private(set) var postingHeld: Set<String> = []
 
     /// Spec HR.2, "Post Reply Anyway": publica la respuesta retenida `itemID` (con `text`, si viene, en vez del que
     /// tenía). Fuera del scheduler (una llamada a la API): no corre si el PR tiene un job o un turno del chat. El texto
@@ -347,7 +349,7 @@ public final class RespondQueue: ObservableObject {
     @discardableResult
     public func postHeldReply(prID: String, itemID: String, text: String?) async throws -> PostedReply {
         guard var record = records[prID] else { throw PRBarError.respond("There’s no Respond run for \(prID).") }
-        guard canStart(prID), !postingHeld.contains(prID) else {
+        guard canStart(prID) else {
             throw PRBarError.respond("Wait for PRBar to finish working on \(prID).")
         }
         guard let item = record.draft.items.first(where: { $0.id == itemID }),
@@ -479,7 +481,7 @@ public final class RespondQueue: ObservableObject {
     public func dismiss(prID: String) {
         pushBlockedByTests.remove(prID)
         conflictsClearedSinceDone.remove(prID)
-        guard jobs[prID] == nil, cancelling[prID] == nil else { return }
+        guard jobs[prID] == nil, cancelling[prID] == nil, !postingHeld.contains(prID) else { return }
         pushBlockedByCI[prID] = nil
         modes[prID] = nil
         let phase = phases[prID]
@@ -516,6 +518,7 @@ public final class RespondQueue: ObservableObject {
 
     private func canStart(_ prID: String) -> Bool {
         jobs[prID] == nil && cancelling[prID] == nil && !scheduler.isActive(prID) && !chatting.contains(prID)
+            && !postingHeld.contains(prID)
     }
 
     /// Encola `work` como el job vigente de `prID`. `phase` se pone al encolar y `onStart` al arrancar.
@@ -676,7 +679,7 @@ public final class RespondQueue: ObservableObject {
             }
             if RespondCounts.pendingReplies(record) > 0 { steps(.prbar(JobStep.replying)) }
             let (posted, error) = await pipeline.postReplies(
-                draft: draft, selections: record.selections, result: record.result, alreadyPosted: record.posted
+                draft: draft, selections: record.selectionsForReplies(), result: record.result, alreadyPosted: record.posted
             ) { [weak self] id, reply in
                 await self?.markPosted(prID, draftID, id: id, reply: reply)
             }

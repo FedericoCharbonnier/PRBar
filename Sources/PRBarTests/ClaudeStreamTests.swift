@@ -33,6 +33,9 @@ enum ClaudeStreamTests {
             let other = #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"File does not exist."}]}}"#
             try expectEqual(parser.consumeAll(other), [])
             try expectEqual(ClaudeStreamParser.deniedTarget(in: "Permission to edit src/a b.swift has been denied."), "src/a b.swift")
+            // La salida de un comando que dice esas frases no es una negación.
+            _ = parser.consumeAll(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"npm test"}}]}}"#)
+            try expectEqual(parser.consumeAll(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","is_error":true,"content":"denied by your permission settings"}]}}"#), [])
         },
         TestCase("claude stream: ignora líneas que no son JSON o eventos de sistema") {
             var parser = ClaudeStreamParser()

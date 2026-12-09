@@ -559,6 +559,25 @@ enum RespondQueueTests {
             _ = try await expectThrows { _ = try await h.queue.postHeldReply(prID: prID(1), itemID: "thread:A", text: nil) }
             try expectEqual(h.pipeline.api.posts.count, 2)
         },
+        TestCase("respond queue: una implementación fallida y después Fix desmarcado no publica la respuesta escrita antes del fix (spec HR.1)") { @MainActor in
+            let h = try Harness()
+            try await h.toReady(1)
+            var selections = bothSelected
+            selections["thread:A"]?.replyText = "Ya lo agregué."
+            h.queue.implement(prID: prID(1), selections: selections)
+            try await h.events.wait(for: [.started("implement:\(prID(1))")])
+            h.pipeline.completeImplementation(prID(1), .failure(Boom()))
+            try await h.events.wait(for: reached(1, "failed"))
+            try expectEqual(try h.saved(1).attemptedFixes, ["thread:A"])
+            // El usuario desmarca Fix en A y publica solo respuestas: A sigue retenida.
+            selections["thread:A"]?.implement = false
+            h.queue.publishRepliesOnly(prID: prID(1), selections: selections)
+            try await h.events.wait(for: reached(1, "done"))
+            try expectEqual(h.pipeline.api.posts, [postB])
+            guard case .done(let done)? = h.queue.phases[prID(1)] else { throw TestFailure(description: "esperaba .done") }
+            try expectEqual(RespondHeldReplies.held(done).map(\.id), ["thread:A"])
+            try expectEqual(RespondHeldReplies.held(done).first?.reason, "The fix wasn’t made")
+        },
         TestCase("respond queue: publishRepliesOnly va de ready a done sin push ni commits") { @MainActor in
             let h = try Harness()
             try await h.toReady(1)

@@ -1632,7 +1632,12 @@ public struct FixImplementer: Sendable {
         var names: [String] = []
         for denial in denials {
             var name = denial.target.map { UntrustedText.singleLine($0, limit: 200) } ?? UntrustedText.singleLine(denial.tool, limit: 60)
-            if let root = roots.first(where: { name.hasPrefix($0) }) { name = String(name.dropFirst(root.count)) }
+            if let root = roots.first(where: { name.hasPrefix($0) }) {
+                name = String(name.dropFirst(root.count))
+            } else if name.hasPrefix("/") {
+                // Fuera del worktree: solo el nombre (no rutas de la Mac en el historial ni en el iPhone).
+                name = (name as NSString).lastPathComponent
+            }
             if !name.isEmpty, name != "?", !names.contains(name) { names.append(name) }
         }
         let shown = names.isEmpty ? "a tool Claude needed"

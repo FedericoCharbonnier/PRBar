@@ -464,6 +464,10 @@ enum FixImplementerTests {
             try expectEqual(FixImplementer.permissionSummary([], worktree: repo.dir), nil)
             let many = ["a", "b", "c", "d"].map { FixImplementer.PermissionDenial(tool: "Edit", target: repo.dir.path + "/" + $0) }
                 + [FixImplementer.PermissionDenial(tool: "WebFetch", target: nil)]
+            // Fuera del worktree, solo el nombre: ninguna ruta de la Mac.
+            try expectEqual(FixImplementer.permissionSummary([FixImplementer.PermissionDenial(tool: "Read", target: "/home/x/.aws/credentials")],
+                                                             worktree: repo.dir),
+                            "Claude Code’s permission settings block credentials (edit it yourself or change the settings)")
             try expectEqual(FixImplementer.permissionSummary(many, worktree: repo.dir),
                             "Claude Code’s permission settings block a, b, c and 2 more (edit it yourself or change the settings)")
         },
