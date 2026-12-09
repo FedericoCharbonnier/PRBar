@@ -446,9 +446,16 @@ public struct FixImplementer: Sendable {
             onSession: { capture.record($0) }
         )
         let output: FixOutput
+        // Spec HR.3: lo que la configuración de permisos de Claude Code le negó, para decirlo en el resumen.
+        let denials = OSAllocatedUnfairLock(initialState: [PermissionDenial]())
+        let activity = ClaudeActivityText.sink(ClaudeActivityText.Folders(working: worktree), to: onActivity)
         do {
-            output = try await claude.run(invocation, as: FixOutput.self,
-                                          onEvent: ClaudeActivityText.sink(ClaudeActivityText.Folders(working: worktree), to: onActivity))
+            output = try await claude.run(invocation, as: FixOutput.self, onEvent: { event in
+                if case .permissionDenied(let tool, let target) = event {
+                    denials.withLock { $0.append(PermissionDenial(tool: tool, target: target)) }
+                }
+                activity(event)
+            })
         } catch let error as ClaudeRunnerError {
             throw error  // Invocación insegura: no se lanzó nada.
         } catch let error as RemoteRunnerError where error.jobHost != nil {
@@ -464,6 +471,9 @@ public struct FixImplementer: Sendable {
                 try await implementer.restore(worktree, removing: review.invisibleAdded)
             }.value
             if error is CancellationError || Task.isCancelled { throw error }
+            if let blocked = Self.permissionSummary(denials.withLock { $0 }, worktree: worktree) {
+                return ItemResult(id: item.id, status: .failed, commit: nil, summary: blocked)
+            }
             let reason = Self.singleLine((error as? LocalizedError)?.errorDescription ?? "\(error)", limit: Self.maxSummaryLength)
             return ItemResult(id: item.id, status: .failed, commit: nil, summary: "Claude failed: \(reason)")
         }
@@ -480,6 +490,10 @@ public struct FixImplementer: Sendable {
         switch output.status {
         case .failed, .skipped:
             try await restore(worktree)
+            // Spec HR.3: si la configuración de permisos lo frenó, el resumen lo dice (y el fix falló, no "no hacía falta").
+            if let blocked = Self.permissionSummary(denials.withLock { $0 }, worktree: worktree) {
+                return ItemResult(id: item.id, status: .failed, commit: nil, summary: blocked)
+            }
             return ItemResult(id: item.id, status: output.status == .failed ? .failed : .noChanges, commit: nil, summary: summary)
         case .done:
             guard review.hasChanges else {
@@ -1596,6 +1610,35 @@ public struct FixImplementer: Sendable {
             .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
         let message = String(subject.prefix(maxSubjectLength)).trimmingCharacters(in: .whitespaces)
         return message.isEmpty ? "Address review feedback (\(singleLine(reviewer, limit: 39)))" : message
+    }
+
+    /// Una herramienta que la configuración de permisos de Claude Code negó en un fix (spec HR.3).
+    public struct PermissionDenial: Equatable, Sendable {
+        public let tool: String
+        public let target: String?
+
+        public init(tool: String, target: String?) {
+            self.tool = tool
+            self.target = target
+        }
+    }
+
+    /// "Claude Code’s permission settings block .env.example (edit it yourself or change the settings)": los archivos
+    /// relativos al worktree, sin repetir, hasta 3; sin archivo, la herramienta. nil sin negaciones.
+    public static func permissionSummary(_ denials: [PermissionDenial], worktree: URL) -> String? {
+        guard !denials.isEmpty else { return nil }
+        let roots = Set([worktree.path, worktree.resolvingSymlinksInPath().path, (worktree.path as NSString).standardizingPath])
+            .map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        var names: [String] = []
+        for denial in denials {
+            var name = denial.target.map { UntrustedText.singleLine($0, limit: 200) } ?? UntrustedText.singleLine(denial.tool, limit: 60)
+            if let root = roots.first(where: { name.hasPrefix($0) }) { name = String(name.dropFirst(root.count)) }
+            if !name.isEmpty, name != "?", !names.contains(name) { names.append(name) }
+        }
+        let shown = names.isEmpty ? "a tool Claude needed"
+            : names.prefix(3).joined(separator: ", ") + (names.count > 3 ? " and \(names.count - 3) more" : "")
+        return singleLine("Claude Code’s permission settings block \(shown) (edit it yourself or change the settings)",
+                          limit: maxSummaryLength)
     }
 
     static func singleLine(_ text: String, limit: Int) -> String {

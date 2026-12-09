@@ -436,6 +436,37 @@ enum FixImplementerTests {
             try expectEqual(repo.read("build/cache.bin"), "cache\n")
             try expectEqual(try repo.status(), "")
         },
+        TestCase("fix implementer: un fix que la configuración de permisos de Claude Code frenó falla y lo dice (spec HR.3)") {
+            let repo = try FixRepo.make()
+            defer { repo.remove() }
+            let items = [item("thread:A", marker: "MARK-A"), item("thread:B", marker: "MARK-B")]
+            func json(_ object: [String: Any]) -> String { String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self) }
+            let claude = FakeStreamingRunner { _, arguments, cwd in
+                guard let cwd else { throw TestFailure(description: "sin cwd") }
+                let env = cwd.appendingPathComponent(".env.example").path
+                if prompt(of: arguments).contains("MARK-A") {
+                    return ([
+                        json(["type": "assistant", "message": ["content": [["type": "tool_use", "id": "t1", "name": "Read", "input": ["file_path": env]]]]]),
+                        json(["type": "user", "message": ["content": [["type": "tool_result", "tool_use_id": "t1", "is_error": true,
+                                                                       "content": "Permission to read \(env) has been denied."]]]]),
+                        fixLine("failed", summary: "Could not change .env.example because permission settings block it."),
+                    ], ok(""))
+                }
+                // Se negó, pero Claude dice que no hacía falta: igual es un fix fallido por permisos.
+                return ([json(["type": "system", "subtype": "permission_denied", "tool_name": "Edit", "tool_input": ["file_path": env]]),
+                         fixLine("skipped", summary: "Nothing to change.")], ok(""))
+            }
+            let result = try await run(implementer(claude, log: try logURL()), try draft(repo, items: items), selections(items))
+            try expectEqual(result.items.map(\.status), [.failed, .failed])
+            try expectEqual(result.items.map(\.summary), Array(repeating:
+                "Claude Code’s permission settings block .env.example (edit it yourself or change the settings)", count: 2))
+            try expectEqual(try repo.status(), "")
+            try expectEqual(FixImplementer.permissionSummary([], worktree: repo.dir), nil)
+            let many = ["a", "b", "c", "d"].map { FixImplementer.PermissionDenial(tool: "Edit", target: repo.dir.path + "/" + $0) }
+                + [FixImplementer.PermissionDenial(tool: "WebFetch", target: nil)]
+            try expectEqual(FixImplementer.permissionSummary(many, worktree: repo.dir),
+                            "Claude Code’s permission settings block a, b, c and 2 more (edit it yourself or change the settings)")
+        },
         TestCase("fix implementer: si el árbol no está limpio no corre Claude ni toca nada") {
             for dirty in [("README.md", "cambio del usuario\n"), ("sin-trackear.txt", "nuevo\n")] {
                 let repo = try FixRepo.make()

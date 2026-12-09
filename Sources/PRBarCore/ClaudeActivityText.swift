@@ -34,6 +34,9 @@ public enum ClaudeActivityText {
             return total == 0 ? starting : "Running \(total) subagent\(total == 1 ? "" : "s")"
         case .text:
             return thinking
+        case .permissionDenied:
+            // El resumen del fix lo dice (spec HR.3); no es un paso.
+            return nil
         case .toolUse(let rawName, let detail):
             let name = UntrustedText.singleLine(rawName, limit: 60)
             switch name {

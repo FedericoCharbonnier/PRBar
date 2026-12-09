@@ -20,6 +20,9 @@ public enum ClaudeStreamEvent: Equatable, Sendable {
     case text(String)
     /// A tool call: its name and its most telling input (`file_path`, `path`, `pattern`, `skill`, `description`).
     case toolUse(name: String, detail: String?)
+    /// The user's Claude Code permission settings denied a tool call (spec HR.3): the tool and its most telling input
+    /// (the file), if known. Once per tool and target.
+    case permissionDenied(tool: String, target: String?)
 }
 
 public struct ClaudeResult: Equatable, Sendable {
@@ -43,6 +46,16 @@ public struct ClaudeStreamParser: Sendable {
 
     /// The tool the CLI uses to return the structured output (`--json-schema`): it isn't an activity to show.
     static let hiddenTools: Set<String> = ["StructuredOutput"]
+
+    private struct ToolCall: Sendable {
+        let name: String
+        let detail: String?
+    }
+
+    /// Each tool call by its id, to name the file of a denied one (spec HR.3).
+    private var toolCalls: [String: ToolCall] = [:]
+    /// The denials already reported (`tool|target`).
+    private var denied: Set<String> = []
 
     /// Only the subagent count (what the review and the analysis show); see `consumeAll`.
     public mutating func consume(_ line: String) -> ClaudeStreamEvent? {
@@ -73,7 +86,9 @@ public struct ClaudeStreamParser: Sendable {
                     let name = block["name"] as? String ?? ""
                     if ["Agent", "Task"].contains(name) { agents += 1 }
                     guard !name.isEmpty, !Self.hiddenTools.contains(name) else { continue }
-                    events.append(.toolUse(name: name, detail: Self.detail(of: block["input"] as? [String: Any] ?? [:], tool: name)))
+                    let detail = Self.detail(of: block["input"] as? [String: Any] ?? [:], tool: name)
+                    if let id = block["id"] as? String { toolCalls[id] = ToolCall(name: name, detail: detail) }
+                    events.append(.toolUse(name: name, detail: detail))
                 default:
                     continue
                 }
@@ -81,6 +96,18 @@ public struct ClaudeStreamParser: Sendable {
             if agents > 0 {
                 agentCount += agents
                 events.append(.agentStarted(total: agentCount))
+            }
+            return events
+        case "user":
+            // A tool result the permission settings denied (spec HR.3): "Permission to read … has been denied", "…
+            // denied by your permission settings".
+            let content = ((object["message"] as? [String: Any])?["content"] as? [[String: Any]]) ?? []
+            var events: [ClaudeStreamEvent] = []
+            for block in content where block["type"] as? String == "tool_result" && block["is_error"] as? Bool == true {
+                let text = Self.text(of: block["content"])
+                guard Self.isPermissionDenial(text) else { continue }
+                let call = (block["tool_use_id"] as? String).flatMap { toolCalls[$0] }
+                if let event = denial(tool: call?.name ?? "?", target: call?.detail ?? Self.deniedTarget(in: text)) { events.append(event) }
             }
             return events
         case "result":
@@ -98,17 +125,58 @@ public struct ClaudeStreamParser: Sendable {
                 costUSD: (object["total_cost_usd"] as? NSNumber)?.doubleValue,
                 usage: ClaudeTokenUsage.parse(object["usage"])
             )
-            return []
+            // `permission_denials`: every call the settings denied in the run (spec HR.3).
+            return ((object["permission_denials"] as? [[String: Any]]) ?? []).compactMap { deniedCall($0) }
         case "system":
             // Solo el `init` dice de qué sesión es la corrida; los otros eventos de sistema no la cambian.
             if object["subtype"] as? String == "init", sessionID == nil,
                let id = object["session_id"] as? String, !id.isEmpty {
                 sessionID = id
             }
+            if object["subtype"] as? String == "permission_denied" { return deniedCall(object).map { [$0] } ?? [] }
             return []
         default:
             return []
         }
+    }
+
+    /// A denied call as `system/permission_denied` and `permission_denials` give it: `tool_name`, and `tool_input` or the
+    /// `tool_use_id` of a call seen before.
+    private mutating func deniedCall(_ object: [String: Any]) -> ClaudeStreamEvent? {
+        let call = (object["tool_use_id"] as? String).flatMap { toolCalls[$0] }
+        let tool = object["tool_name"] as? String ?? call?.name ?? "?"
+        let target = (object["tool_input"] as? [String: Any]).flatMap { Self.detail(of: $0, tool: tool) } ?? call?.detail
+        return denial(tool: tool, target: target)
+    }
+
+    /// `.permissionDenied`, or nil if that tool and target were already reported.
+    private mutating func denial(tool: String, target: String?) -> ClaudeStreamEvent? {
+        guard denied.insert("\(tool)|\(target ?? "")").inserted else { return nil }
+        return .permissionDenied(tool: tool, target: target)
+    }
+
+    /// A `tool_result`'s text: a string or text blocks.
+    static func text(of content: Any?) -> String {
+        if let string = content as? String { return string }
+        return ((content as? [[String: Any]]) ?? []).compactMap { $0["text"] as? String }.joined(separator: "\n")
+    }
+
+    /// The messages Claude Code gives a tool its permission settings denied (spec HR.3).
+    public static func isPermissionDenial(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return lower.contains("permission settings")
+            || (lower.contains("permission to ") && lower.contains("has been denied"))
+            || (lower.contains("requested permissions") && lower.contains("denied"))
+    }
+
+    /// "Permission to read /a/.env has been denied." → "/a/.env"; nil if the text doesn't say it that way.
+    public static func deniedTarget(in text: String) -> String? {
+        guard let start = text.range(of: "Permission to "), let end = text.range(of: " has been denied", range: start.upperBound..<text.endIndex)
+        else { return nil }
+        let middle = text[start.upperBound..<end.lowerBound]   // "read /a/.env"
+        guard let space = middle.firstIndex(of: " ") else { return nil }
+        let target = middle[middle.index(after: space)...].trimmingCharacters(in: .whitespaces)
+        return target.isEmpty ? nil : target
     }
 
     /// The call's most telling input: for `Grep` and `Glob` the pattern (their `path` is only where to look); for the

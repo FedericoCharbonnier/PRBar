@@ -275,6 +275,8 @@ public final class ChatCoordinator: ObservableObject {
             activity = ChatActivity.describe(event, root: workspaceRoot) ?? activity
         case .agentStarted(let total):
             activity = total > 0 ? "Running \(total) subagent\(total == 1 ? "" : "s")…" : "Claude is thinking…"
+        case .permissionDenied:
+            break
         }
     }
 
