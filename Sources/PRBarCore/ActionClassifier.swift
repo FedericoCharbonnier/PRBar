@@ -22,7 +22,9 @@ public enum ActionClassifier {
             // Ready to Merge es lo que queda cuando ya no hay nada que responder (spec F.1). Para decidirlo no cuenta
             // el feedback ya cerrado por una aprobación posterior o por mi respuesta (spec F.8.18).
             if isReadyToMerge(pr, me: me) && feedbackBlockingMerge(pr, me: me).isEmpty { return .readyToMerge }
-            return newFeedback(pr, me: me).isEmpty ? .other : .myFeedback
+            // Lo que respondí después (un comentario general o una respuesta en un hilo) ya no me toca: espera al
+            // revisor, aunque no haya commit nuevo.
+            return unansweredFeedback(pr, me: me).isEmpty ? .other : .myFeedback
         }
 
         let watched = Set(watchedUsers.map { $0.lowercased() })
@@ -73,6 +75,26 @@ public enum ActionClassifier {
         return summary(reviews: reviews, comments: comments)
     }
 
+    /// El feedback nuevo (`newFeedback`) que todavía no respondí: sin lo anterior a mi última respuesta, sea un
+    /// comentario general o una respuesta en un hilo (GitHub la guarda como una review mía). Decide My PRs with
+    /// Feedback: si contesté sin commitear, el PR queda esperando al revisor.
+    public static func unansweredFeedback(_ pr: PullRequest, me: String) -> FeedbackSummary {
+        let me = me.lowercased()
+        let lastMine = lastResponse(pr, me: me)
+        let (reviews, comments) = feedback(pr, me: me)
+        func answered(_ date: Date) -> Bool { lastMine.map { $0 > date } ?? false }
+        return summary(reviews: reviews.filter { !answered($0.submittedAt) }, comments: comments.filter { !answered($0.createdAt) })
+    }
+
+    /// Mi última respuesta en el PR: un comentario general o una review mía (las respuestas en hilos).
+    private static func lastResponse(_ pr: PullRequest, me: String) -> Date? {
+        let comments = pr.comments.filter { $0.author.lowercased() == me }.map(\.createdAt)
+        let reviews = pr.reviews.filter {
+            $0.author.lowercased() == me && $0.state != .pending && $0.state != .dismissed
+        }.map(\.submittedAt)
+        return (comments + reviews).max()
+    }
+
     /// La fecha del último feedback de otra persona (no bot): review con cambios pedidos o comentarios, o comentario
     /// general. Decide si una corrida de Respond terminada quedó vieja (`RespondQueue.finishedRunsWithNewFeedback`).
     public static func latestFeedbackAt(_ pr: PullRequest, me: String) -> Date? {
@@ -94,13 +116,15 @@ public enum ActionClassifier {
             let key = review.author.lowercased()
             lastApproval[key] = max(lastApproval[key] ?? .distantPast, review.submittedAt)
         }
-        let lastMine = pr.comments.filter { $0.author.lowercased() == me }.map(\.createdAt).max()
+        let lastMine = lastResponse(pr, me: me)
         func approvedLater(_ author: String, than date: Date) -> Bool {
             lastApproval[author.lowercased()].map { $0 > date } ?? false
         }
         let (reviews, comments) = feedback(pr, me: me)
         return summary(
-            reviews: reviews.filter { !approvedLater($0.author, than: $0.submittedAt) },
+            reviews: reviews.filter { review in
+                !approvedLater(review.author, than: review.submittedAt) && !(lastMine.map { $0 > review.submittedAt } ?? false)
+            },
             comments: comments.filter { comment in
                 !approvedLater(comment.author, than: comment.createdAt) && !(lastMine.map { $0 > comment.createdAt } ?? false)
             }

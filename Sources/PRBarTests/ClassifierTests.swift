@@ -125,6 +125,29 @@ enum ClassifierTests {
         TestCase("classifier: mis propios comentarios no son feedback") {
             try expectEqual(classify(makePR(author: "me", lastCommit: 0, comments: [comment("me", at: 5)])), .other)
         },
+        TestCase("classifier: feedback que respondí en un hilo sin commit → otros (espera al revisor)") {
+            let pr = makePR(author: "me", lastCommit: 0, reviews: [review("ana", .changesRequested, at: 5), review("me", .commented, at: 7)])
+            try expectEqual(classify(pr), .other)
+            try expect(ActionClassifier.unansweredFeedback(pr, me: "me").isEmpty)
+        },
+        TestCase("classifier: feedback que respondí con un comentario general sin commit → otros") {
+            let pr = makePR(author: "me", lastCommit: 0, comments: [comment("ana", at: 3), comment("me", at: 4)])
+            try expectEqual(classify(pr), .other)
+        },
+        TestCase("classifier: feedback nuevo después de mi respuesta → feedback de nuevo") {
+            let pr = makePR(author: "me", lastCommit: 0, reviews: [review("ana", .commented, at: 5), review("me", .commented, at: 7)],
+                            comments: [comment("ana", at: 9)])
+            try expectEqual(classify(pr), .myFeedback)
+            try expectEqual(ActionClassifier.unansweredFeedback(pr, me: "me").count, 1)
+        },
+        TestCase("classifier: mi respuesta antes del feedback no lo responde") {
+            let pr = makePR(author: "me", lastCommit: 0, reviews: [review("me", .commented, at: 2), review("ana", .changesRequested, at: 5)])
+            try expectEqual(classify(pr), .myFeedback)
+        },
+        TestCase("classifier: aprobado, con cambios pedidos que respondí en un hilo → listo para mergear") {
+            let pr = makePR(author: "me", lastCommit: 0, reviews: [review("leo", .approved, at: 1), review("ana", .commented, at: 5), review("me", .commented, at: 7)])
+            try expect(ActionClassifier.feedbackBlockingMerge(pr, me: "me").isEmpty)
+        },
         TestCase("classifier: comentarios de bots no son feedback") {
             try expectEqual(classify(makePR(author: "me", lastCommit: 0, comments: [comment("codecov", at: 5, bot: true)])), .other)
         },

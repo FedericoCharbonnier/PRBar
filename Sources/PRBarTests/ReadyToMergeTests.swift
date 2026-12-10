@@ -43,16 +43,16 @@ enum ReadyToMergeTests {
             let pr = mine(decision: .approved, reviews: [review("ana", .approved, at: 5)], comments: [comment("leo", at: 20), comment("ME", at: 25)])
             try expectEqual(classify(pr), .readyToMerge)
         },
-        TestCase("ready to merge: mi comentario anterior, o una review con comentarios, no cuentan como respuesta") {
+        TestCase("ready to merge: mi comentario anterior no cuenta como respuesta; uno posterior a una review sí") {
             let before = mine(decision: .approved, reviews: [review("ana", .approved, at: 5)], comments: [comment("me", at: 15), comment("leo", at: 20)])
             try expectEqual(classify(before), .myFeedback)
             let reviewed = mine(decision: .approved, reviews: [review("ana", .approved, at: 5), review("leo", .commented, at: 20)],
                                 comments: [comment("me", at: 25)])
-            try expectEqual(classify(reviewed), .myFeedback)
+            try expectEqual(classify(reviewed), .readyToMerge)
         },
-        TestCase("ready to merge: sin aprobación el feedback respondido sigue en myFeedback") {
+        TestCase("ready to merge: sin aprobación el feedback respondido espera al revisor (other)") {
             let pr = mine(decision: .reviewRequired, comments: [comment("leo", at: 20), comment("me", at: 25)])
-            try expectEqual(classify(pr), .myFeedback)
+            try expectEqual(classify(pr), .other)
             try expectEqual(ActionClassifier.newFeedback(pr, me: "me").count, 1)
         },
         TestCase("ready to merge: aprobado con conflictos sigue en readyToMerge, con el merge deshabilitado") {

@@ -44,7 +44,7 @@ struct PRListRow: View {
                 .foregroundStyle(.secondary)
                 // The popover's status line: what the feedback is, or what blocks the merge.
                 if item.category == .myFeedback {
-                    FeedbackLabel(summary: ActionClassifier.newFeedback(pr, me: item.account))
+                    FeedbackLabel(summary: ActionClassifier.unansweredFeedback(pr, me: item.account))
                         .font(.subheadline)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -131,7 +131,7 @@ struct PRListRow: View {
         if let ci = CIIcon.label(for: pr.ciState) { parts.append(ci) }
         parts.append("\(pr.additions) \(pr.additions == 1 ? "line" : "lines") added, \(pr.deletions) removed")
         if item.category == .myFeedback {
-            parts.append(FeedbackLabel.text(for: ActionClassifier.newFeedback(pr, me: item.account)))
+            parts.append(FeedbackLabel.text(for: ActionClassifier.unansweredFeedback(pr, me: item.account)))
         }
         if let reason = UpdateReasonLabel.text(for: item) { parts.append(reason) }
         if model.isConflictsCandidate(item) { parts.append(MergePolicy.conflicts) }

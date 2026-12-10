@@ -104,7 +104,7 @@ struct PRRowView: View {
                 // En mis PRs el feedback va en su propia línea: compartir la línea con repo, rama y antigüedad
                 // (más el botón Respond a la derecha) dejaba todo cortado.
                 if item.category == .myFeedback {
-                    FeedbackLabel(summary: ActionClassifier.newFeedback(pr, me: item.account))
+                    FeedbackLabel(summary: ActionClassifier.unansweredFeedback(pr, me: item.account))
                         .font(.subheadline)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -244,7 +244,7 @@ struct PRRowView: View {
         if let ci = CIIcon.label(for: pr.ciState) { parts.append(ci) }
         parts.append("\(pr.additions) \(pr.additions == 1 ? "line" : "lines") added, \(pr.deletions) removed")
         if item.category == .myFeedback {
-            let feedback = ActionClassifier.newFeedback(pr, me: item.account)
+            let feedback = ActionClassifier.unansweredFeedback(pr, me: item.account)
             parts.append(FeedbackLabel.text(for: feedback))
         }
         if let reason = UpdateReasonLabel.text(for: item) { parts.append(reason) }
