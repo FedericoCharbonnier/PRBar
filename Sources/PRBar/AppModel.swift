@@ -59,6 +59,8 @@ struct AppModelServices {
     var retainedWorktrees: RetainedWorktreeStore? = nil
     /// Where the Buzón's token lives. `nil`: in memory (the snapshot mode never touches the user's Keychain).
     var mailboxSecrets: (any SecretStore)? = nil
+    /// Where the Jira API token lives. `nil`: in memory (the snapshot mode never touches the user's Keychain).
+    var jiraSecrets: (any SecretStore)? = nil
 
     static func live(runner: SystemProcessRunner) -> AppModelServices {
         let accounts = AccountProvider(runner: runner, ghPath: nil)
@@ -83,6 +85,7 @@ struct AppModelServices {
             claudeSkills: ClaudeSkills()
         )
         services.mailboxSecrets = keychain
+        services.jiraSecrets = KeychainStore(service: "com.federico.prbar.jira")
         services.remoteAccess = .live(macName: Host.current().localizedName ?? "Mac",
                                       appVersion: AppVersion.current())
         return services
@@ -120,6 +123,15 @@ final class AppModel: ObservableObject {
     )
     private let updateTransport: any HTTPTransport
     private let mailboxSecrets: any SecretStore
+    /// Where the Jira API token lives (Keychain). The token never touches `config.json`.
+    let jiraSecrets: any SecretStore
+    /// Forward Jira transitions suggested by the latest refresh (spec Jira "UX"). Re-derived every refresh;
+    /// Dismiss drops one until the next refresh re-derives it.
+    @Published var jiraSuggestions: [JiraSuggestion] = []
+    /// `true` when a Jira API token is saved in the Keychain.
+    @Published var jiraHasToken = false
+    /// The last Jira error to show in the popover's Jira section (a failed Confirm); cleared on the next refresh.
+    @Published var jiraError: String?
     /// The Buzón between Claudes (spec "PRBar: Buzón entre Claudes"): the list, the badge, the notifications and the
     /// responder. The popover's screens read it and call its methods. `lazy` so its closures can capture `self` (weakly).
     private(set) lazy var mailbox = MailboxStore(
@@ -320,6 +332,7 @@ final class AppModel: ObservableObject {
         self.instructionsChatBackendOverride = services.instructionsChatBackend
         self.updateTransport = services.updateTransport
         self.mailboxSecrets = services.mailboxSecrets ?? MemorySecretStore()
+        self.jiraSecrets = services.jiraSecrets ?? MemorySecretStore()
         self.popoverTab = PopoverTabState(store: services.popoverDefaults)
         self.prStore = PRStore(
             builder: SnapshotBuilder(api: services.api, tokens: services.accounts),
@@ -347,6 +360,7 @@ final class AppModel: ObservableObject {
         }
         mainSectionObserver = prStore.$snapshot.compactMap { $0 }.sink { [weak self] snapshot in
             self?.main.reconcile(with: snapshot)
+            self?.refreshJiraSuggestions(for: snapshot)
         }
         guard startsServices else { return }
         // Every `claude -p` of the app goes to the ledger (spec O.4.2).
@@ -410,6 +424,7 @@ final class AppModel: ObservableObject {
     }
 
     private func bootstrap() async {
+        jiraHasToken = (try? jiraSecrets.exists("token")) ?? false
         await resolveTools()
         // After the tools: the auto-replies need `claude`.
         mailbox.start()

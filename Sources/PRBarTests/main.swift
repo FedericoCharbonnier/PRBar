@@ -191,6 +191,7 @@ let allTests: [TestCase] = []
     + JiraTicketModelTests.cases
     + JiraSuggestionTests.cases
     + JiraConfigTests.cases
+    + JiraSuggestionRowTests.cases
     + JiraClientTests.cases
     + JiraSyncCoordinatorTests.cases
 

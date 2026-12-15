@@ -259,6 +259,7 @@ struct PopoverView: View {
                     if !slack.issues.isEmpty {
                         IssuesBanner(groups: [(account: "Slack", issues: slack.issues)])
                     }
+                    JiraSuggestionsSection(model: model)
                     if loud.isEmpty {
                         let empty = PopoverTabs.emptyState(tab)
                         MessageView(icon: "checkmark.seal", iconColor: Theme.green, title: empty.title, text: empty.text)
@@ -303,6 +304,61 @@ struct PopoverView: View {
                     .onHover { inside in if inside { rows.select(item.id) } }
             }
         }
+    }
+}
+
+/// The popover's Jira section (spec Jira "UX"): one row per suggested forward transition, each with
+/// Confirm (performs the Jira transition, then refreshes) and Dismiss (drops it until the next refresh).
+private struct JiraSuggestionsSection: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        if !model.jiraSuggestions.isEmpty || model.jiraError != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Text("Jira").font(.callout.weight(.semibold))
+                    Text("\(model.jiraSuggestions.count)")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 18, minHeight: 15)
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
+
+                if let error = model.jiraError {
+                    ErrorBanner(messages: [error])
+                }
+                ForEach(model.jiraSuggestions) { suggestion in
+                    JiraSuggestionRow(suggestion: suggestion, model: model)
+                }
+            }
+        }
+    }
+}
+
+private struct JiraSuggestionRow: View {
+    let suggestion: JiraSuggestion
+    let model: AppModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(suggestion.rowText)
+                .font(.subheadline)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 8)
+            Button("Confirm") { model.confirmJiraSuggestion(suggestion) }
+                .controlSize(.small)
+            Button("Dismiss") { model.dismissJiraSuggestion(suggestion) }
+                .controlSize(.small)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 4)
+        .help(suggestion.rowText)
     }
 }
 

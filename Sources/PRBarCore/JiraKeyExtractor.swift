@@ -11,6 +11,18 @@ public enum JiraKeyExtractor {
         return singleKey(in: title)
     }
 
+    /// The distinct ticket keys across a set of PRs, in first-seen order (branch wins over title per PR).
+    /// PRs with no key or an ambiguous one are skipped.
+    public static func keys(in prs: [PullRequest]) -> [String] {
+        var seen = Set<String>()
+        var out: [String] = []
+        for pr in prs {
+            guard let key = key(branch: pr.headRef, title: pr.title), seen.insert(key).inserted else { continue }
+            out.append(key)
+        }
+        return out
+    }
+
     private static func singleKey(in text: String) -> String? {
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         var found: [String] = []

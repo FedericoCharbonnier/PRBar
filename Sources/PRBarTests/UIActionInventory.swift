@@ -430,6 +430,21 @@ enum UIActionInventory {
         .init("Settings/SlackTab.swift", "Toggle", "Reply “Merged” in the thread when I merge from PRBar", 1, .cli(["slack set"])),
         .init("Settings/SlackTab.swift", "TextField", "Emoji", 1, .cli(["slack emoji"])),
         .init("Settings/SlackTab.swift", "Stepper", "-", 1, .cli(["slack search-days"])),
+        // Settings › Jira (spec Jira). Jira status sync is UI-only: confirm/dismiss happen in the popover, and the
+        // token lives only in the Keychain. No CLI, so every control is viewOnly.
+        .init("Settings/JiraTab.swift", "Toggle", "Use Jira", 1, .viewOnly("turns Jira status sync on/off; no CLI")),
+        .init("Settings/JiraTab.swift", "TextField", "Site", 1, .viewOnly("Atlassian site; no CLI")),
+        .init("Settings/JiraTab.swift", "TextField", "Email", 1, .viewOnly("Atlassian account email; no CLI")),
+        .init("Settings/JiraTab.swift", "SecureField", "-", 1, .viewOnly("Jira API token; Keychain only, no CLI")),
+        .init("Settings/JiraTab.swift", "Button", "Save", 1, .viewOnly("saves the Jira API token in the Keychain")),
+        .init("Settings/JiraTab.swift", "Button", "Delete Token…", 1, .viewOnly("deletes the Jira API token from the Keychain")),
+        .init("Settings/JiraTab.swift", "Button", "Delete", 1, .viewOnly("confirms deleting the token")),
+        .init("Settings/JiraTab.swift", "Button", "Cancel", 1, .viewOnly("cancels a confirmation")),
+        .init("Settings/JiraTab.swift", "Button", "-", 2, .viewOnly("remove a repo binding / pick a repo to bind")),
+        .init("Settings/JiraTab.swift", "DisclosureGroup", "How to get an API token", 1, .viewOnly("setup guide")),
+        .init("Settings/JiraTab.swift", "Link", "Open id.atlassian.com API tokens", 1, .viewOnly("link to Atlassian’s website")),
+        .init("Settings/JiraTab.swift", "TextField", "Project", 1, .viewOnly("Jira project key for a repo binding; no CLI")),
+        .init("Settings/JiraTab.swift", "Picker", "Role", 1, .viewOnly("repo role in the Jira project; no CLI")),
         // Settings › iPhone (spec Q.2)
         .init("Settings/IPhoneTab.swift", "Toggle", "-", 3, .cli(["remote enable", "remote disable", "remote keep-awake", "remote mailbox"])),   // Allow…, Keep awake, mailbox
         .init("Settings/IPhoneTab.swift", "Button", "Pair iPhone…", 1, .cli(["remote pair"])),
@@ -526,6 +541,9 @@ enum UIActionInventory {
         .init("Settings/RunOnSection.swift", "Button", "Cancel", 1, .viewOnly("closes the sheet")),
         .init("Settings/RunOnSection.swift", "Button", "Add", 1, .cli(["runners add"])),
         .init("Settings/SlackTab.swift", "Component:SlackTemplateEditor", "-", 1, .cli(["slack template set", "slack template reset"])),
+        // Popover › Jira suggestions (spec Jira "UX"): confirm/dismiss a suggested forward transition. No CLI.
+        .init("Popover/PopoverView.swift", "Button", "Confirm", 1, .viewOnly("confirms a Jira status transition; no CLI")),
+        .init("Popover/PopoverView.swift", "Button", "Dismiss", 1, .viewOnly("dismisses a Jira suggestion until the next refresh")),
 
         // El Buzón (spec PRBar Buzón y spec buzon-cli): `prbar mailbox` configura y maneja mis ajustes por charla;
         // escribir (borradores, turnos, charlas nuevas) se hace con Claude y el MCP del buzón.

@@ -14,6 +14,9 @@ public struct JiraSuggestion: Equatable, Sendable, Identifiable {
     }
 
     public var toStatus: String { toStage.statusName }
+
+    /// The popover row's text: `"TIME-9 · In Progress → Code Review"`.
+    public var rowText: String { "\(key) · \(fromStatus) → \(toStatus)" }
 }
 
 public enum JiraSuggestionPlanner {
