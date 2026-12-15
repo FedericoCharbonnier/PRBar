@@ -162,6 +162,50 @@ public struct ToolPaths: Hashable, Codable, Sendable {
     }
 }
 
+public enum JiraRepoRole: String, Codable, Sendable, CaseIterable { case back, front, single }
+
+public struct JiraRepoBinding: Hashable, Codable, Sendable, Identifiable {
+    public var repo: RepoRef
+    public var project: String
+    public var role: JiraRepoRole
+    public var id: String { repo.fullName }
+
+    public init(repo: RepoRef, project: String, role: JiraRepoRole) {
+        self.repo = repo
+        self.project = project
+        self.role = role
+    }
+}
+
+public struct JiraSettings: Hashable, Codable, Sendable {
+    public var enabled = false
+    /// Host only, e.g. `neocoast-team-vkp76o41.atlassian.net`.
+    public var site = ""
+    /// Atlassian account email used for Basic auth (token lives in the Keychain, not here).
+    public var email = ""
+    public var repos: [JiraRepoBinding] = []
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey { case enabled, site, email, repos }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        site = try c.decodeIfPresent(String.self, forKey: .site) ?? ""
+        email = try c.decodeIfPresent(String.self, forKey: .email) ?? ""
+        repos = try c.decodeIfPresent([JiraRepoBinding].self, forKey: .repos) ?? []
+    }
+
+    public func project(for repo: RepoRef) -> String? {
+        repos.first { $0.repo == repo }?.project
+    }
+
+    public func repos(forProject project: String) -> [JiraRepoBinding] {
+        repos.filter { $0.project == project }
+    }
+}
+
 public struct SlackSettings: Hashable, Codable, Sendable {
     public static let defaultNewPRTemplate = "{link}"
     public static let defaultUpdateTemplate = "Updated {link}"
@@ -483,6 +527,7 @@ public struct AppConfig: Hashable, Codable, Sendable {
     public var notifications = NotificationSettings()
     public var toolPaths = ToolPaths()
     public var slack = SlackSettings()
+    public var jira = JiraSettings()
     public var claude = ClaudeSettings()
     public var updates = UpdateSettings()
     public var resources = ResourceSettings()
@@ -504,6 +549,7 @@ public struct AppConfig: Hashable, Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         // `merge` (`{"confirm": …}`, F.5) se quitó en el Plan 11 (spec G.1): la clave vieja se ignora al leer.
         case accounts, refreshIntervalMinutes, launchAtLogin, notifications, toolPaths, slack, claude, updates
+        case jira
         case resources
         case runners
         case remote
@@ -522,6 +568,7 @@ public struct AppConfig: Hashable, Codable, Sendable {
         notifications = try c.decodeIfPresent(NotificationSettings.self, forKey: .notifications) ?? NotificationSettings()
         toolPaths = try c.decodeIfPresent(ToolPaths.self, forKey: .toolPaths) ?? ToolPaths()
         slack = try c.decodeIfPresent(SlackSettings.self, forKey: .slack) ?? SlackSettings()
+        jira = (try? c.decodeIfPresent(JiraSettings.self, forKey: .jira)) ?? JiraSettings()
         claude = (try? c.decodeIfPresent(ClaudeSettings.self, forKey: .claude)) ?? ClaudeSettings()
         updates = (try? c.decodeIfPresent(UpdateSettings.self, forKey: .updates)) ?? UpdateSettings()
         resources = (try? c.decodeIfPresent(ResourceSettings.self, forKey: .resources)) ?? ResourceSettings()
