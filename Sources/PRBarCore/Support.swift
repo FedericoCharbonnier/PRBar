@@ -11,6 +11,7 @@ public enum PRBarError: Error, Equatable, Codable, Sendable, LocalizedError {
     case timedOut(command: String)
     case network(String)
     case slack(String)
+    case jira(String)
     case keychain(Int32)
     case stateNotSaved(String)
     case emptyReview
@@ -63,6 +64,8 @@ public enum PRBarError: Error, Equatable, Codable, Sendable, LocalizedError {
             case "connector_invalid_output": "Claude's Slack connector returned a result PRBar couldn't read."
             default: "Slack error: \(code)"
             }
+        case .jira(let code):
+            "Jira: \(code)"
         case .keychain(let status):
             "Couldn't access the Keychain (code \(status))."
         case .emptyReview:

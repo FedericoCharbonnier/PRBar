@@ -191,6 +191,7 @@ let allTests: [TestCase] = []
     + JiraTicketModelTests.cases
     + JiraSuggestionTests.cases
     + JiraConfigTests.cases
+    + JiraClientTests.cases
 
 let filter = CommandLine.arguments.dropFirst().first
 let selected = allTests.filter { test in
