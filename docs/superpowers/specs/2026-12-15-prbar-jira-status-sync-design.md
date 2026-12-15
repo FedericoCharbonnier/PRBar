@@ -154,3 +154,10 @@ Mirrors the existing `GitHubClient` / `SlackClient` pattern.
 - Creating Jira tickets or editing fields other than status.
 - Automatic (no-confirm) transitions.
 - Repos not listed in `jira.repos`.
+
+## Follow-ups (post-implementation, non-blocking)
+
+Found during Task 9 review; the feature is complete and green without these.
+
+- **Settings fields refetch per keystroke.** Editing the Jira site/email/project fields re-derives suggestions (a Jira `issueStatus` call per ticket key) on every character. Errors are swallowed so it is harmless, just chatty. Fix: debounce, or re-derive only on the enable toggle and on field commit (`onSubmit`), like Slack's purely-local `reprocessSlack`.
+- **Single GitHub token across a project's repos.** The coordinator uses the first enabled account's token for every bound repo. If a project's back/front repos ever live under different accounts and the chosen token cannot read one, `ticketPRStates` throws and is swallowed (`try?`), so that repo contributes no PR state — and because the ticket aggregates to the least-advanced PR, a silently-dropped lagging repo could make PRBar suggest advancing a ticket further than it should. Not a concern for the current single-account TIME/COACH setup. Fix if it ever becomes multi-account: pick the token per repo, and treat a lookup failure as "unknown, do not advance" rather than "no PRs".
