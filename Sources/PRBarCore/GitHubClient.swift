@@ -120,6 +120,8 @@ public protocol GitHubAPI: Sendable {
     func mergePullRequest(id: String, method: MergeMethod, expectedHeadOid: String, token: String) async throws -> Date?
     /// Lo que muestra la ventana de Merge (spec G.3): descripción, reviews, checks, hilos y archivos.
     func mergeDetail(repo: RepoRef, number: Int, token: String) async throws -> MergeDetail
+    /// PRs (open, draft, merged or closed) of `repo` that mention the Jira `key` (Search API).
+    func ticketPRStates(key: String, in repo: RepoRef, token: String) async throws -> [TicketPRState]
 }
 
 public struct GitHubClient: GitHubAPI, CIChecksAPI {
@@ -250,6 +252,35 @@ public struct GitHubClient: GitHubAPI, CIChecksAPI {
             if decoded.count < Self.filesPerPage { break }
         }
         return files
+    }
+
+    public func ticketPRStates(key: String, in repo: RepoRef, token: String) async throws -> [TicketPRState] {
+        struct Response: Decodable {
+            struct Item: Decodable {
+                let draft: Bool?
+                struct PR: Decodable { let merged_at: String? }
+                let pull_request: PR?
+            }
+            let items: [Item]
+        }
+        // Only PRs (is:pr) in this repo mentioning the key, in any state (open or merged/closed).
+        var components = URLComponents()
+        components.queryItems = [
+            URLQueryItem(name: "q", value: "repo:\(repo.fullName) is:pr \(key)"),
+            URLQueryItem(name: "per_page", value: "20"),
+        ]
+        let query = components.percentEncodedQuery ?? ""
+        let data = try await restGET("/search/issues?\(query)", token: token)
+        let response: Response
+        do {
+            response = try JSONCoding.decoder.decode(Response.self, from: data)
+        } catch {
+            throw PRBarError.invalidResponse("PR search: \(error)")
+        }
+        return response.items.compactMap { item in
+            guard let pr = item.pull_request else { return nil }
+            return TicketPRState(repo: repo, isDraft: item.draft ?? false, isMerged: pr.merged_at != nil)
+        }
     }
 
     public func pullRequestDetails(repo: RepoRef, number: Int, token: String) async throws -> PRDetails {

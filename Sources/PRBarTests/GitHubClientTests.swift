@@ -194,5 +194,24 @@ enum GitHubClientTests {
             let error = try await expectThrows { _ = try await GitHubClient(transport: FakeTransport([(200, [:], body)])).assignableUsers(of: repo, token: "t") }
             try expect(error as? PRBarError == .graphQL("Couldn't find the repo o/r"))
         },
+        TestCase("github: PRs matching a key include merged, map to TicketPRState") {
+            // GitHub search returns open + merged PRs whose head branch or title holds the key.
+            let body = #"""
+            {"items":[
+              {"number":602,"draft":false,"pull_request":{"merged_at":"2026-12-10T00:00:00Z"}},
+              {"number":448,"draft":true,"pull_request":{"merged_at":null}}
+            ]}
+            """#
+            let transport = FakeTransport([(200, [:], body)])
+            let repo = RepoRef(owner: "o", name: "Progress-Monitoring")
+            let states = try await GitHubClient(transport: transport)
+                .ticketPRStates(key: "TIME-859", in: repo, token: "t")
+            try expectEqual(states.count, 2)
+            try expect(states.contains(TicketPRState(repo: repo, isDraft: false, isMerged: true)))
+            try expect(states.contains(TicketPRState(repo: repo, isDraft: true, isMerged: false)))
+            // Uses the Search API scoped to the repo and the key.
+            try expect(transport.requests[0].url?.absoluteString.contains("search/issues") == true)
+            try expect(transport.requests[0].url?.absoluteString.contains("TIME-859") == true)
+        },
     ]
 }

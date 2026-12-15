@@ -223,6 +223,7 @@ struct FakeAPI: GitHubAPI {
         guard let mergeDetailResult else { throw PRBarError.graphQL("no detail") }
         return try mergeDetailResult.get()
     }
+    func ticketPRStates(key: String, in repo: RepoRef, token: String) async throws -> [TicketPRState] { [] }
 }
 
 struct FakeTokens: TokenProviding {
@@ -421,6 +422,7 @@ final class FakeFeedbackAPI: GitHubAPI, CIChecksAPI, @unchecked Sendable {
     func mergeDetail(repo: RepoRef, number: Int, token: String) async throws -> MergeDetail {
         throw PRBarError.http(status: 404, message: "no")
     }
+    func ticketPRStates(key: String, in repo: RepoRef, token: String) async throws -> [TicketPRState] { [] }
 
     // CI (spec K)
     /// Los checks de cada head; un head que no está → sin checks.

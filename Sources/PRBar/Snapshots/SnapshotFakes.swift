@@ -56,6 +56,7 @@ struct SnapshotGitHubAPI: GitHubAPI {
         throw SnapshotFakes.refused
     }
     func mergeDetail(repo: RepoRef, number: Int, token: String) async throws -> MergeDetail { throw SnapshotFakes.refused }
+    func ticketPRStates(key: String, in repo: RepoRef, token: String) async throws -> [TicketPRState] { [] }
 }
 
 /// The channel list of the Repos tab; nothing is ever posted.
