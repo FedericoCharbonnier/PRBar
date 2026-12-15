@@ -1,3 +1,3 @@
 public enum PRBarCore {
-    public static let version = "1.10.1"
+    public static let version = "1.11.0"
 }
